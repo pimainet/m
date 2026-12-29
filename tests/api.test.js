@@ -26,7 +26,7 @@ async function req(path, { method = 'GET', body, cookie } = {}) {
 }
 
 before(async () => {
-  const created = createAppServer(':memory:');
+  const created = (await createAppServer(':memory:'));
   server = created.server;
   db = created.db;
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -75,6 +75,10 @@ describe('API end-to-end: xác thực, cách ly dữ liệu, chơi, lịch sử,
     });
     assert.equal(b.status, 201);
     parentBCookie = b.cookie;
+  
+    // Các bước sau dùng toàn bộ ngân hàng bài nên cấp Gói gia đình cho tài khoản thử.
+    await db.prepare(`INSERT INTO subscriptions (user_id, expires_at, updated_at) SELECT id, ?, ? FROM users`)
+      .run('2099-01-01T00:00:00.000Z', new Date().toISOString());
   });
 
   it('chặn truy cập chưa đăng nhập và chặn tài khoản thường vào API quản trị', async () => {
@@ -178,10 +182,10 @@ describe('API end-to-end: xác thực, cách ly dữ liệu, chơi, lịch sử,
   it('quản trị nội dung: tạo nháp -> chỉnh sửa nâng phiên bản -> kiểm duyệt -> phụ huynh mới thấy sau khi duyệt', async () => {
     const adminId = newId('usr');
     const ts = nowIso();
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO users (id, email, password_hash, display_name, role, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'admin', ?, ?)`
-    ).run(adminId, 'admin@test.local', hashPassword('admin123'), 'Admin Kiểm Duyệt', ts, ts);
+    ).run(adminId, 'admin@test.local', hashPassword('admin123'), 'Admin Kiểm Duyệt', ts, ts));
 
     const login = await req('/api/auth/login', {
       method: 'POST',

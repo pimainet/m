@@ -90,7 +90,7 @@ export async function flushPendingQueue(currentUserId = null) {
       synced++;
     } catch (err) {
       // Lỗi tạm thời (mất mạng, máy chủ lỗi, hết phiên đăng nhập) thì giữ lại.
-      if (err.offline || err.status >= 500 || err.status === 401) remaining.push(item);
+      if (err.offline || err.status >= 500 || err.status === 401 || err.status === 403) remaining.push(item);
     }
   }
   try {

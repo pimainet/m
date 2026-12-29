@@ -1,4 +1,5 @@
 import { newId } from '../auth.js';
+import { canUse, LOCKED } from '../plan.js';
 import { nowIso, safeJsonParse } from '../db.js';
 
 const VALID_SUPPORT = new Set(['independent', 'light_hint', 'guided', 'co_solved']);
@@ -49,43 +50,45 @@ export function registerSessionRoutes(router) {
     const isReview = body?.isReview ? 1 : 0;
     const clientRequestId = body?.clientRequestId ? String(body.clientRequestId).slice(0, 80) : null;
 
-    const child = db
+    const child = (await db
       .prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ? AND archived = 0`)
-      .get(childId, user.id);
+      .get(childId, user.id));
     if (!child) return res.json(404, { error: 'Không tìm thấy hồ sơ trẻ.' });
 
-    const ex = db
+    const ex = (await db
       .prepare(`SELECT * FROM exercises WHERE id = ? AND (review_status = 'approved' OR ? = 'admin')`)
-      .get(exerciseId, user.role);
+      .get(exerciseId, user.role));
     if (!ex) return res.json(404, { error: 'Không tìm thấy bài tập.' });
 
+    if (!(await canUse(db, user, ex.id))) return res.json(403, LOCKED);
+
     if (clientRequestId) {
-      const existing = db
+      const existing = (await db
         .prepare(`SELECT * FROM activity_sessions WHERE parent_id = ? AND client_request_id = ?`)
-        .get(user.id, clientRequestId);
+        .get(user.id, clientRequestId));
       if (existing) {
         return res.json(200, { session: formatSession(existing) });
       }
     }
 
     if (variantId) {
-      const v = db
+      const v = (await db
         .prepare(`SELECT id FROM exercise_variants WHERE id = ? AND exercise_id = ? AND status = 'approved'`)
-        .get(variantId, exerciseId);
+        .get(variantId, exerciseId));
       if (!v) return res.json(400, { error: 'Biến thể không hợp lệ.' });
     }
 
     const id = newId('ses');
     const ts = nowIso();
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO activity_sessions (
         id, client_request_id, parent_id, child_id, exercise_id, variant_id,
         competency_id, game_type_id, template_id, difficulty,
         status, current_step, is_review, started_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', 'guide', ?, ?, ?)`
-    ).run(id, clientRequestId, user.id, childId, ex.id, variantId, ex.competency_id, ex.game_type_id, ex.template_id, ex.difficulty, isReview, ts, ts);
+    ).run(id, clientRequestId, user.id, childId, ex.id, variantId, ex.competency_id, ex.game_type_id, ex.template_id, ex.difficulty, isReview, ts, ts));
 
-    const row = db.prepare(`SELECT * FROM activity_sessions WHERE id = ?`).get(id);
+    const row = (await db.prepare(`SELECT * FROM activity_sessions WHERE id = ?`).get(id));
     return res.json(201, { session: formatSession(row) });
   });
 
@@ -95,7 +98,7 @@ export function registerSessionRoutes(router) {
     const childId = query.get('childId');
     let rows;
     if (childId) {
-      rows = db
+      rows = (await db
         .prepare(
           `SELECT s.*, e.title as exercise_title, g.title as game_type_title, c.nickname as child_nickname
            FROM activity_sessions s
@@ -105,9 +108,9 @@ export function registerSessionRoutes(router) {
            WHERE s.parent_id = ? AND s.child_id = ? AND s.status = 'in_progress'
            ORDER BY s.updated_at DESC LIMIT 5`
         )
-        .all(user.id, childId);
+        .all(user.id, childId));
     } else {
-      rows = db
+      rows = (await db
         .prepare(
           `SELECT s.*, e.title as exercise_title, g.title as game_type_title, c.nickname as child_nickname
            FROM activity_sessions s
@@ -117,7 +120,7 @@ export function registerSessionRoutes(router) {
            WHERE s.parent_id = ? AND s.status = 'in_progress'
            ORDER BY s.updated_at DESC LIMIT 5`
         )
-        .all(user.id);
+        .all(user.id));
     }
     return res.json(200, {
       sessions: rows.map((r) => ({
@@ -132,9 +135,9 @@ export function registerSessionRoutes(router) {
   // Get full session detail
   router.get('/api/sessions/:id', async ({ db, user, params, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT * FROM activity_sessions WHERE id = ? AND parent_id = ?`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!row) return res.json(404, { error: 'Không tìm thấy phiên hoạt động.' });
     return res.json(200, { session: formatSession(row) });
   });
@@ -142,9 +145,9 @@ export function registerSessionRoutes(router) {
   // Update progress or finish session (handles completed & ended_early)
   router.patch('/api/sessions/:id', async ({ db, user, params, body, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT * FROM activity_sessions WHERE id = ? AND parent_id = ?`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!row) return res.json(404, { error: 'Không tìm thấy phiên hoạt động.' });
 
     const status =
@@ -201,7 +204,7 @@ export function registerSessionRoutes(router) {
         ? row.completed_at || ts
         : row.completed_at;
 
-    db.prepare(
+    (await db.prepare(
       `UPDATE activity_sessions SET
         status = ?, current_step = ?, hints_used = ?, rephrase_used = ?,
         child_response = ?, child_explanation = ?, child_created_challenge = ?,
@@ -216,18 +219,18 @@ export function registerSessionRoutes(router) {
       transferReadiness, engagement, parentObservation,
       observationChecks, durationSeconds, completedAt, ts,
       params.id, user.id
-    );
+    ));
 
-    const updated = db.prepare(`SELECT * FROM activity_sessions WHERE id = ?`).get(params.id);
+    const updated = (await db.prepare(`SELECT * FROM activity_sessions WHERE id = ?`).get(params.id));
     return res.json(200, { session: formatSession(updated) });
   });
 
   // History list for a child
   router.get('/api/children/:id/history', async ({ db, user, params, query, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const child = db
+    const child = (await db
       .prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ? AND archived = 0`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!child) return res.json(404, { error: 'Không tìm thấy hồ sơ trẻ.' });
 
     const limit = Math.min(100, Math.max(1, Number(query.get('limit') || 30)));
@@ -235,7 +238,7 @@ export function registerSessionRoutes(router) {
 
     let rows;
     if (competencyId) {
-      rows = db
+      rows = (await db
         .prepare(
           `SELECT s.*, e.title as exercise_title, g.title as game_type_title, c.short_title as competency_title, c.color as competency_color
            FROM activity_sessions s
@@ -246,9 +249,9 @@ export function registerSessionRoutes(router) {
            ORDER BY COALESCE(s.completed_at, s.started_at) DESC
            LIMIT ?`
         )
-        .all(params.id, user.id, competencyId, limit);
+        .all(params.id, user.id, competencyId, limit));
     } else {
-      rows = db
+      rows = (await db
         .prepare(
           `SELECT s.*, e.title as exercise_title, g.title as game_type_title, c.short_title as competency_title, c.color as competency_color
            FROM activity_sessions s
@@ -259,7 +262,7 @@ export function registerSessionRoutes(router) {
            ORDER BY COALESCE(s.completed_at, s.started_at) DESC
            LIMIT ?`
         )
-        .all(params.id, user.id, limit);
+        .all(params.id, user.id, limit));
     }
 
     return res.json(200, {
@@ -276,9 +279,9 @@ export function registerSessionRoutes(router) {
   // Delete single session record
   router.delete('/api/sessions/:id', async ({ db, user, params, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const info = db
+    const info = (await db
       .prepare(`DELETE FROM activity_sessions WHERE id = ? AND parent_id = ?`)
-      .run(params.id, user.id);
+      .run(params.id, user.id));
     if (info.changes === 0) return res.json(404, { error: 'Không tìm thấy phiên hoạt động.' });
     return res.json(200, { ok: true });
   });

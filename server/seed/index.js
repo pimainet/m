@@ -44,7 +44,7 @@ export const ALL_EXERCISES = [
   return { ...ex, observationCriteria: base };
 });
 
-export function seedContentBank(db) {
+export async function seedContentBank(db) {
   const ts = nowIso();
   const gtMap = new Map(GAME_TYPES.map((g) => [g.id, g]));
   const tplMap = new Map(TEMPLATES.map((t) => [t.id, t]));
@@ -66,7 +66,7 @@ export function seedContentBank(db) {
     throw new Error(`Lỗi kiểm tra ngân hàng bài tập:\n${validationErrors.join('\n')}`);
   }
 
-  runInTransaction(db, () => {
+  (await runInTransaction(db, async () => {
     const upsertComp = db.prepare(`
       INSERT INTO competencies (id, code, title, short_title, description, color, icon, sort_order)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -80,7 +80,7 @@ export function seedContentBank(db) {
         sort_order = excluded.sort_order
     `);
     for (const c of COMPETENCIES) {
-      upsertComp.run(c.id, c.code, c.title, c.shortTitle, c.description, c.color, c.icon, c.sortOrder);
+      (await upsertComp.run(c.id, c.code, c.title, c.shortTitle, c.description, c.color, c.icon, c.sortOrder));
     }
 
     const upsertGt = db.prepare(`
@@ -98,7 +98,7 @@ export function seedContentBank(db) {
         sort_order = excluded.sort_order
     `);
     for (const g of GAME_TYPES) {
-      upsertGt.run(g.id, g.competencyId, g.title, g.shortTitle, g.description, g.engine, g.icon, g.minAgeGroup, g.targetBankSize, g.sortOrder);
+      (await upsertGt.run(g.id, g.competencyId, g.title, g.shortTitle, g.description, g.engine, g.icon, g.minAgeGroup, g.targetBankSize, g.sortOrder));
     }
 
     const insertTpl = db.prepare(`
@@ -106,7 +106,7 @@ export function seedContentBank(db) {
       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
     `);
     for (const t of TEMPLATES) {
-      insertTpl.run(t.id, t.gameTypeId, t.title, t.thinkingStructure, t.difficultyRange, JSON.stringify(t.slotSchema || {}), JSON.stringify(['6-8']), ts, ts);
+      (await insertTpl.run(t.id, t.gameTypeId, t.title, t.thinkingStructure, t.difficultyRange, JSON.stringify(t.slotSchema || {}), JSON.stringify(['6-8']), ts, ts));
     }
 
     // Never overwrite user/admin-edited exercises on restart: INSERT OR IGNORE
@@ -134,7 +134,7 @@ export function seedContentBank(db) {
     const checkVer = db.prepare(`SELECT COUNT(*) as c FROM exercise_versions WHERE exercise_id = ?`);
 
     for (const ex of ALL_EXERCISES) {
-      const info = insertEx.run(
+      const info = (await insertEx.run(
         ex.id,
         ex.competencyId,
         ex.gameTypeId,
@@ -163,16 +163,16 @@ export function seedContentBank(db) {
         JSON.stringify(ex.tags || []),
         ts,
         ts
-      );
+      ));
 
-      if (info.changes > 0 && checkVer.get(ex.id).c === 0) {
-        insertVersion.run(ex.id, ex.contentVersion || '1.0', 'Khởi tạo ngân hàng bài tập MVP đã kiểm duyệt', 'ban-kiem-duyet-mvp', JSON.stringify(ex), ts);
+      if (info.changes > 0 && (await checkVer.get(ex.id)).c === 0) {
+        (await insertVersion.run(ex.id, ex.contentVersion || '1.0', 'Khởi tạo ngân hàng bài tập MVP đã kiểm duyệt', 'ban-kiem-duyet-mvp', JSON.stringify(ex), ts));
       }
 
       if (Array.isArray(ex.variants)) {
         for (let i = 0; i < ex.variants.length; i++) {
           const v = ex.variants[i];
-          insertVariant.run(
+          (await insertVariant.run(
             v.id || `${ex.id}-V${i + 1}`,
             ex.id,
             v.label,
@@ -184,11 +184,11 @@ export function seedContentBank(db) {
             v.hints ? JSON.stringify(v.hints) : null,
             ts,
             ts
-          );
+          ));
         }
       }
     }
-  });
+  }));
 
   return {
     competencies: COMPETENCIES.length,
@@ -205,7 +205,7 @@ import { getDb, closeDb } from '../db.js';
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 if (isMain) {
   const db = getDb();
-  const summary = seedContentBank(db);
+  const summary = (await seedContentBank(db));
   console.log('Seeded content bank:', summary);
-  closeDb();
+  (await closeDb());
 }

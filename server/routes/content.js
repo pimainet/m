@@ -1,4 +1,5 @@
 import { safeJsonParse } from '../db.js';
+import { canUse, freeExerciseIds, LOCKED } from '../plan.js';
 
 export function serializeExercise(row, variants = []) {
   return {
@@ -53,14 +54,14 @@ export function registerContentRoutes(router) {
     let childCompleted = new Set();
     let childAttempts = new Map();
     if (childId) {
-      const owns = db.prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ?`).get(childId, user.id);
+      const owns = (await db.prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ?`).get(childId, user.id));
       if (owns) {
-        const rows = db
+        const rows = (await db
           .prepare(
             `SELECT game_type_id, exercise_id, status FROM activity_sessions
              WHERE child_id = ? AND parent_id = ? AND status IN ('completed', 'ended_early')`
           )
-          .all(childId, user.id);
+          .all(childId, user.id));
         for (const r of rows) {
           if (r.status === 'completed') childCompleted.add(r.exercise_id);
           const s = childAttempts.get(r.game_type_id) || new Set();
@@ -70,16 +71,16 @@ export function registerContentRoutes(router) {
       }
     }
 
-    const comps = db.prepare(`SELECT * FROM competencies ORDER BY sort_order ASC`).all();
-    const gts = db.prepare(`SELECT * FROM game_types ORDER BY sort_order ASC`).all();
+    const comps = (await db.prepare(`SELECT * FROM competencies ORDER BY sort_order ASC`).all());
+    const gts = (await db.prepare(`SELECT * FROM game_types ORDER BY sort_order ASC`).all());
 
-    const result = comps.map((c) => {
-      const compGts = gts
+    const result = (await Promise.all(comps.map(async (c) => {
+      const compGts = (await Promise.all(gts
         .filter((g) => g.competency_id === c.id)
-        .map((g) => {
-          const exRows = db
+        .map(async (g) => {
+          const exRows = (await db
             .prepare(`SELECT id FROM exercises WHERE game_type_id = ? AND review_status = 'approved'`)
-            .all(g.id);
+            .all(g.id));
           const doneCount = exRows.filter((e) => childCompleted.has(e.id)).length;
           return {
             id: g.id,
@@ -94,7 +95,7 @@ export function registerContentRoutes(router) {
             exerciseCount: exRows.length,
             completedCount: doneCount,
           };
-        });
+        })));
       return {
         id: c.id,
         code: c.code,
@@ -107,30 +108,30 @@ export function registerContentRoutes(router) {
         totalExercises: compGts.reduce((acc, g) => acc + g.exerciseCount, 0),
         completedExercises: compGts.reduce((acc, g) => acc + g.completedCount, 0),
       };
-    });
+    })));
 
     return res.json(200, { competencies: result });
   });
 
   router.get('/api/game-types/:id/exercises', async ({ db, user, params, query, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const gt = db.prepare(`SELECT * FROM game_types WHERE id = ?`).get(params.id);
+    const gt = (await db.prepare(`SELECT * FROM game_types WHERE id = ?`).get(params.id));
     if (!gt) return res.json(404, { error: 'Không tìm thấy dạng trò chơi.' });
 
-    const comp = db.prepare(`SELECT * FROM competencies WHERE id = ?`).get(gt.competency_id);
+    const comp = (await db.prepare(`SELECT * FROM competencies WHERE id = ?`).get(gt.competency_id));
     const childId = query.get('childId');
     const historyByEx = new Map();
     if (childId) {
-      const owns = db.prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ?`).get(childId, user.id);
+      const owns = (await db.prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ?`).get(childId, user.id));
       if (owns) {
-        const sRows = db
+        const sRows = (await db
           .prepare(
             `SELECT exercise_id, status, support_level, explanation_quality, transfer_readiness, completed_at, started_at
              FROM activity_sessions
              WHERE child_id = ? AND game_type_id = ? AND status IN ('completed', 'ended_early')
              ORDER BY COALESCE(completed_at, started_at) DESC`
           )
-          .all(childId, gt.id);
+          .all(childId, gt.id));
         for (const s of sRows) {
           if (!historyByEx.has(s.exercise_id)) {
             historyByEx.set(s.exercise_id, s);
@@ -139,14 +140,15 @@ export function registerContentRoutes(router) {
       }
     }
 
-    const exercises = db
+    const exercises = (await db
       .prepare(
         `SELECT * FROM exercises
          WHERE game_type_id = ? AND review_status = 'approved'
          ORDER BY difficulty ASC, id ASC`
       )
-      .all(gt.id);
+      .all(gt.id));
 
+    const free = user.premium ? null : await freeExerciseIds(db);
     return res.json(200, {
       competency: comp
         ? { id: comp.id, code: comp.code, title: comp.title, shortTitle: comp.short_title, color: comp.color, icon: comp.icon }
@@ -161,14 +163,14 @@ export function registerContentRoutes(router) {
         icon: gt.icon,
         minAgeGroup: gt.min_age_group,
       },
-      exercises: exercises.map((ex) => {
-        const vCount = db
+      exercises: (await Promise.all(exercises.map(async (ex) => {
+        const vCount = (await db
           .prepare(`SELECT COUNT(*) as c FROM exercise_variants WHERE exercise_id = ? AND status = 'approved'`)
-          .get(ex.id).c;
+          .get(ex.id)).c;
         const last = historyByEx.get(ex.id) || null;
         return {
           id: ex.id,
-          title: ex.title,
+          title: free && !free.has(ex.id) ? `🔒 ${ex.title}` : ex.title,
           thinkingGoal: ex.thinking_goal,
           difficulty: ex.difficulty,
           ageGroup: ex.age_group,
@@ -186,23 +188,25 @@ export function registerContentRoutes(router) {
               }
             : null,
         };
-      }),
+      }))),
     });
   });
 
   router.get('/api/exercises/:id', async ({ db, user, params, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT * FROM exercises WHERE id = ? AND (review_status = 'approved' OR ? = 'admin')`)
-      .get(params.id, user.role);
+      .get(params.id, user.role));
     if (!row) return res.json(404, { error: 'Không tìm thấy bài tập đã kiểm duyệt.' });
 
-    const gt = db.prepare(`SELECT * FROM game_types WHERE id = ?`).get(row.game_type_id);
-    const comp = db.prepare(`SELECT * FROM competencies WHERE id = ?`).get(row.competency_id);
-    const tpl = db.prepare(`SELECT * FROM templates WHERE id = ?`).get(row.template_id);
-    const variants = db
+    if (!(await canUse(db, user, row.id))) return res.json(403, LOCKED);
+
+    const gt = (await db.prepare(`SELECT * FROM game_types WHERE id = ?`).get(row.game_type_id));
+    const comp = (await db.prepare(`SELECT * FROM competencies WHERE id = ?`).get(row.competency_id));
+    const tpl = (await db.prepare(`SELECT * FROM templates WHERE id = ?`).get(row.template_id));
+    const variants = (await db
       .prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? AND status = 'approved' ORDER BY id ASC`)
-      .all(row.id);
+      .all(row.id));
 
     return res.json(200, {
       exercise: serializeExercise(row, variants),

@@ -9,43 +9,46 @@ import { safeJsonParse } from './db.js';
  * - Balances across all 3 competencies so families experience variety.
  * - Respects engagement (if child seemed tired/frustrated, keeps level gentle).
  */
-export function buildRecommendations(db, childId, { limit = 6 } = {}) {
-  const child = db.prepare(`SELECT * FROM children WHERE id = ?`).get(childId);
+export async function buildRecommendations(db, childId, { limit = 6, allowed = null } = {}) {
+  const child = (await db.prepare(`SELECT * FROM children WHERE id = ?`).get(childId));
   if (!child) return { todayPlan: [], transferSuggestions: [], reviewSuggestions: [], balancedNext: [], summary: null };
 
-  const competencies = db.prepare(`SELECT * FROM competencies ORDER BY sort_order ASC`).all();
-  const gameTypes = db.prepare(`SELECT * FROM game_types ORDER BY sort_order ASC`).all();
+  const competencies = (await db.prepare(`SELECT * FROM competencies ORDER BY sort_order ASC`).all());
+  const gameTypes = (await db.prepare(`SELECT * FROM game_types ORDER BY sort_order ASC`).all());
   const gtMap = new Map(gameTypes.map((g) => [g.id, g]));
   const compMap = new Map(competencies.map((c) => [c.id, c]));
 
   // Pull approved exercises suitable for the child's age group first; fallback to all approved if age group not yet populated
-  let exercises = db
+  let exercises = (await db
     .prepare(
       `SELECT * FROM exercises
        WHERE review_status = 'approved' AND age_group = ?
        ORDER BY game_type_id, difficulty, id`
     )
-    .all(child.age_group);
+    .all(child.age_group));
+
+  if (allowed) exercises = exercises.filter((e) => allowed.has(e.id));
 
   let ageGroupNotice = null;
   if (exercises.length === 0) {
-    exercises = db
+    exercises = (await db
       .prepare(
         `SELECT * FROM exercises
          WHERE review_status = 'approved'
          ORDER BY game_type_id, difficulty, id`
       )
-      .all();
+      .all());
+    if (allowed) exercises = exercises.filter((e) => allowed.has(e.id));
     ageGroupNotice = `Nội dung chuyên biệt cho nhóm tuổi ${child.age_group} đang được biên soạn. Hiện hiển thị các bài đã kiểm duyệt gần nhất (6–8 tuổi) để cha mẹ tham khảo điều chỉnh cùng con.`;
   }
 
-  const sessions = db
+  const sessions = (await db
     .prepare(
       `SELECT * FROM activity_sessions
        WHERE child_id = ? AND status IN ('completed', 'ended_early')
        ORDER BY COALESCE(completed_at, started_at) DESC`
     )
-    .all(childId);
+    .all(childId));
 
   const completedByExercise = new Map();
   const sessionsByGameType = new Map();
@@ -69,12 +72,12 @@ export function buildRecommendations(db, childId, { limit = 6 } = {}) {
     }
   }
 
-  const formatSuggestion = (ex, reason, kind, priority = 0) => {
+  const formatSuggestion = async (ex, reason, kind, priority = 0) => {
     const gt = gtMap.get(ex.game_type_id);
     const comp = compMap.get(ex.competency_id);
-    const variants = db
+    const variants = (await db
       .prepare(`SELECT id, label, context_note FROM exercise_variants WHERE exercise_id = ? AND status = 'approved' ORDER BY id`)
-      .all(ex.id);
+      .all(ex.id));
     return {
       exerciseId: ex.id,
       title: ex.title,
@@ -136,7 +139,7 @@ export function buildRecommendations(db, childId, { limit = 6 } = {}) {
         picked.difficulty === latest.difficulty
           ? `Con đã làm quen tốt dạng "${gtTitle}". Thử một tình huống mới cùng mức để xem con vận dụng nhé.`
           : `Con tự làm và giải thích rõ ở bài trước. Cha mẹ có thể thử thêm một bước nhẹ ở dạng "${gtTitle}".`;
-      transferSuggestions.push(formatSuggestion(picked, reason, 'transfer', 90));
+      transferSuggestions.push((await formatSuggestion(picked, reason, 'transfer', 90)));
     }
   }
 
@@ -173,14 +176,14 @@ export function buildRecommendations(db, childId, { limit = 6 } = {}) {
     } else if (unseenGentle) {
       reason = `Con vừa cần đồng hành nhiều ở dạng "${gtTitle}". Đổi sang bài mới tương đương để con thử tự quan sát lại nhé.`;
     }
-    const variants = db
+    const variants = (await db
       .prepare(`SELECT id, label, context_note FROM exercise_variants WHERE exercise_id = ? AND status = 'approved' ORDER BY id`)
-      .all(picked.id);
+      .all(picked.id));
     const altVariant =
       picked.id === latest.exercise_id
         ? variants.find((v) => v.id !== latest.variant_id) || variants[0] || null
         : variants[0] || null;
-    const item = formatSuggestion(picked, reason, 'review', 85);
+    const item = (await formatSuggestion(picked, reason, 'review', 85));
     item.suggestedVariant = altVariant;
     reviewSuggestions.push(item);
   }
@@ -215,7 +218,7 @@ export function buildRecommendations(db, childId, { limit = 6 } = {}) {
       unpracticedGtEx.length > 0
         ? `Hoạt động mới trong nhóm "${comp.short_title}" để con khám phá đa dạng hơn.`
         : `Cân bằng luyện tập ở nhóm "${comp.short_title}" bằng một tình huống con chưa gặp.`;
-    balancedNext.push(formatSuggestion(picked, reason, 'new_skill', 80));
+    balancedNext.push((await formatSuggestion(picked, reason, 'new_skill', 80)));
   }
 
   // Build "Today's short plan" (3 varied activities, max 1 per competency when possible)
@@ -254,25 +257,25 @@ export function buildRecommendations(db, childId, { limit = 6 } = {}) {
   };
 }
 
-export function buildChildProgressSummary(db, childId) {
-  const child = db.prepare(`SELECT * FROM children WHERE id = ?`).get(childId);
+export async function buildChildProgressSummary(db, childId) {
+  const child = (await db.prepare(`SELECT * FROM children WHERE id = ?`).get(childId));
   if (!child) return null;
 
-  const competencies = db.prepare(`SELECT * FROM competencies ORDER BY sort_order ASC`).all();
-  const gameTypes = db.prepare(`SELECT * FROM game_types ORDER BY sort_order ASC`).all();
-  const sessions = db
+  const competencies = (await db.prepare(`SELECT * FROM competencies ORDER BY sort_order ASC`).all());
+  const gameTypes = (await db.prepare(`SELECT * FROM game_types ORDER BY sort_order ASC`).all());
+  const sessions = (await db
     .prepare(
       `SELECT * FROM activity_sessions
        WHERE child_id = ? AND status IN ('completed', 'ended_early')
        ORDER BY COALESCE(completed_at, started_at) DESC`
     )
-    .all(childId);
+    .all(childId));
 
   const countByEx = new Map();
   for (const gt of gameTypes) {
-    const cnt = db
+    const cnt = (await db
       .prepare(`SELECT COUNT(*) as c FROM exercises WHERE game_type_id = ? AND review_status = 'approved'`)
-      .get(gt.id).c;
+      .get(gt.id)).c;
     countByEx.set(gt.id, cnt);
   }
 

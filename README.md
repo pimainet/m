@@ -65,4 +65,12 @@ npm test
 - Mọi truy vấn hồ sơ trẻ và lịch sử hoạt động đều kiểm tra `parent_id`.
 - Cha mẹ có thể xuất bản sao JSON hoặc xóa hồ sơ & dữ liệu bất cứ lúc nào.
 - Không gắn nhãn trẻ "thông minh / kém thông minh", không tuyên bố tăng IQ, không tạo cơ chế áp lực hay gây nghiện.
-# m
+
+## Triển khai Vercel + Supabase
+
+1. Supabase: tạo project, bấm **Connect**, chép chuỗi **Transaction pooler** (cổng 6543), thay mật khẩu vào.
+2. Trên máy (Node 22): `npm install`, rồi `DATABASE_URL="<chuỗi>" npm run setup:db` (tạo bảng, bật RLS, nạp bài).
+3. Vercel → Settings → Environment Variables: thêm `DATABASE_URL` (và `ADMIN_EMAILS` nếu cần). Root Directory trỏ vào thư mục chứa `vercel.json`. Deploy lại.
+4. Mở `/api/health`: thấy `"ok":true` và `"approvedExercises":90` là được.
+
+Không có `DATABASE_URL` thì `npm start` chạy bằng PGlite trong bộ nhớ (tắt là mất dữ liệu). Không cần khóa anon hay service_role.

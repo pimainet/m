@@ -8,6 +8,7 @@ export function renderPractice(el, ctx, back) {
   const key = `mtd_gen_${ctx.activeChild?.id || 'chung'}`;
   let state = { level: 0, history: [], helps: 0 };
   try { state = { ...state, ...JSON.parse(localStorage.getItem(key)) }; } catch { /* mới bắt đầu */ }
+  if (!ctx.user.premium) state.level = 0;
   const save = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch { /* bỏ qua */ } };
   let last = '';
 
@@ -18,7 +19,7 @@ export function renderPractice(el, ctx, back) {
     const tip = HELP[Math.min(state.helps, 3)];
     el.innerHTML = `<div class="card" style="line-height:1.6">
       ${note ? `<p><strong>${e(note)}</strong></p>` : ''}
-      <label class="small">Mức <select id="level">${LEVELS.map((l, i) => `<option value="${i}" ${i === state.level ? 'selected' : ''}>${i + 1}. ${l}</option>`).join('')}</select></label>
+      <label class="small">Mức <select id="level">${LEVELS.map((l, i) => `<option value="${i}" ${i === state.level ? 'selected' : ''} ${i && !ctx.user.premium ? 'disabled' : ''}>${i && !ctx.user.premium ? '🔒 ' : ''}${i + 1}. ${l}</option>`).join('')}</select></label>
       ${tip ? `<p class="hint-box">${tip}</p>` : ''}
       <p>${e(p.story)}</p>
       <p style="font-size:2rem;text-align:center">${p.seq.map(e).join(p.level === 3 ? ' → ' : ' ')} <strong>${p.level === 3 ? '→ ' : ''}?</strong></p>
@@ -42,8 +43,10 @@ export function renderPractice(el, ctx, back) {
     el.querySelectorAll('[data-solo]').forEach((b) => b.addEventListener('click', () => {
       const before = state.level;
       state = nextState(state, b.dataset.solo === '1', new Date().toDateString());
+      const lockedUp = !ctx.user.premium && state.level > 0;
+      if (lockedUp) state.level = 0;
       save();
-      show(state.level > before ? 'Con đã vững. Mở mức mới!' : 'Đã ghi nhận. Đây là đề tiếp theo, dừng lúc nào cũng được.');
+      show(lockedUp ? 'Con đã vững mức 1. Các mức sau thuộc Gói gia đình.' : state.level > before ? 'Con đã vững. Mở mức mới!' : 'Đã ghi nhận. Đây là đề tiếp theo, dừng lúc nào cũng được.');
     }));
   };
   show();

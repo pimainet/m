@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mam-tu-duy-v4';
+const CACHE_NAME = 'mam-tu-duy-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const APP_SHELL = [
   '/css/styles.css',
   '/js/app.js',
   '/js/api.js',
+  '/js/views/subscriptions.js',
   '/js/generator.js',
   '/js/views/practice.js',
   '/js/guides-data.js',

@@ -4,6 +4,7 @@ import { renderAdminView } from './views/admin.js';
 import { renderAuthView } from './views/auth.js';
 import { renderChildrenView } from './views/children.js';
 import { renderGuideView } from './views/guide.js';
+import { mountSubscriptionCard } from './views/subscriptions.js';
 import { renderGamesView } from './views/games.js';
 import { renderHistoryView } from './views/history.js';
 import { renderHomeView } from './views/home.js';
@@ -156,6 +157,7 @@ function parseHash() {
 
 async function route() {
   const { routeName, query } = parseHash();
+  document.getElementById('sub-card')?.remove();
   updateOfflineUi();
 
   if (!state.user) {
@@ -164,7 +166,7 @@ async function route() {
     renderAuthView(appEl, {
       showToast,
       async onAuthSuccess(user) {
-        state.user = user;
+        state.user = (await api('/api/auth/me')).user;
         await refreshChildren();
         await trySyncPending();
         navigate(state.children.length === 0 ? '#/children?new=1' : '#/home');
@@ -195,7 +197,10 @@ async function route() {
   if (routeName === 'play') return renderPlayView(appEl, ctx);
   if (routeName === 'history') return renderHistoryView(appEl, ctx);
   if (routeName === 'children') return renderChildrenView(appEl, ctx);
-  if (routeName === 'admin') return renderAdminView(appEl, ctx);
+  if (routeName === 'admin') {
+    if (state.user.role === 'admin') mountSubscriptionCard(appEl, ctx);
+    return renderAdminView(appEl, ctx);
+  }
   return renderHomeView(appEl, ctx);
 }
 

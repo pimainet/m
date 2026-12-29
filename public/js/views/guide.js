@@ -11,6 +11,8 @@ export function renderGuideView(el, ctx) {
   try { marks = JSON.parse(localStorage.getItem(key)) || {}; } catch { /* bỏ qua */ }
   const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
 
+  const locked = (id) => !ctx.user.premium && id > 5;
+
   const list = () => {
     let level = '';
     el.innerHTML = `<h2>Ba mẹ dẫn dắt, con khám phá</h2>
@@ -19,11 +21,15 @@ export function renderGuideView(el, ctx) {
       <div class="stack">${GUIDES.map((g) => {
         const head = g.level !== level ? `<div class="section-title"><h2>${e((level = g.level))}</h2></div>` : '';
         return `${head}<button type="button" class="card" data-id="${g.id}" style="text-align:left">
-          <strong>${g.id}. ${e(g.title)}</strong>
+          <strong>${locked(g.id) ? '🔒 ' : ''}${g.id}. ${e(g.title)}</strong>
           ${marks[g.id] ? `<div class="tiny muted">${MARKS[marks[g.id]]}</div>` : ''}</button>`;
       }).join('')}</div>`;
     on('#practice', () => renderPractice(el, ctx, list));
-    on('[data-id]', (b) => lesson(GUIDES.find((g) => g.id === Number(b.dataset.id)), 0, 0));
+    on('[data-id]', (b) => {
+      const id = Number(b.dataset.id);
+      if (locked(id)) return ctx.showToast('Bài này thuộc Gói gia đình.', 'warn');
+      lesson(GUIDES.find((g) => g.id === id), 0, 0);
+    });
   };
 
   const lesson = (g, step, q) => {

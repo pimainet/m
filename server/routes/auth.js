@@ -30,7 +30,7 @@ export function registerAuthRoutes(router) {
       return res.json(400, { error: 'Vui lòng nhập tên gọi của cha mẹ (ít nhất 2 ký tự).' });
     }
 
-    const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email);
+    const existing = (await db.prepare(`SELECT id FROM users WHERE email = ?`).get(email));
     if (existing) {
       return res.json(409, { error: 'Email này đã được đăng ký. Vui lòng đăng nhập.' });
     }
@@ -38,12 +38,12 @@ export function registerAuthRoutes(router) {
     const id = newId('usr');
     const role = config.adminEmails.has(email) ? 'admin' : 'parent';
     const ts = nowIso();
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO users (id, email, password_hash, display_name, role, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, email, hashPassword(password), displayName, role, ts, ts);
+    ).run(id, email, hashPassword(password), displayName, role, ts, ts));
 
-    const { token } = createSession(db, id);
+    const { token } = (await createSession(db, id));
     res.setHeader('Set-Cookie', buildSessionCookie(token, Math.floor(config.sessionTtlMs / 1000)));
     return res.json(201, {
       user: { id, email, displayName, role, createdAt: ts },
@@ -58,12 +58,12 @@ export function registerAuthRoutes(router) {
       return res.json(400, { error: 'Vui lòng nhập đầy đủ email và mật khẩu.' });
     }
 
-    const user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
+    const user = (await db.prepare(`SELECT * FROM users WHERE email = ?`).get(email));
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.json(401, { error: 'Email hoặc mật khẩu chưa đúng.' });
     }
 
-    const { token } = createSession(db, user.id);
+    const { token } = (await createSession(db, user.id));
     res.setHeader('Set-Cookie', buildSessionCookie(token, Math.floor(config.sessionTtlMs / 1000)));
     return res.json(200, {
       user: {
@@ -78,7 +78,7 @@ export function registerAuthRoutes(router) {
 
   router.post('/api/auth/logout', async ({ db, user, res }) => {
     if (user && user._token) {
-      deleteSession(db, user._token);
+      (await deleteSession(db, user._token));
     }
     res.setHeader('Set-Cookie', clearSessionCookie());
     return res.json(200, { ok: true });
@@ -88,9 +88,9 @@ export function registerAuthRoutes(router) {
     if (!user) {
       return res.json(401, { error: 'Chưa đăng nhập.' });
     }
-    const childrenCount = db
+    const childrenCount = (await db
       .prepare(`SELECT COUNT(*) as c FROM children WHERE parent_id = ? AND archived = 0`)
-      .get(user.id).c;
+      .get(user.id)).c;
     return res.json(200, {
       user: {
         id: user.id,
@@ -98,6 +98,7 @@ export function registerAuthRoutes(router) {
         displayName: user.displayName,
         role: user.role,
         createdAt: user.createdAt,
+        premium: user.premium,
         childrenCount,
       },
     });

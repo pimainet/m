@@ -21,23 +21,23 @@ function formatChild(row) {
 export function registerChildrenRoutes(router) {
   router.get('/api/children', async ({ db, user, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const rows = db
+    const rows = (await db
       .prepare(`SELECT * FROM children WHERE parent_id = ? AND archived = 0 ORDER BY created_at ASC`)
-      .all(user.id);
-    const data = rows.map((row) => {
-      const stats = db
+      .all(user.id));
+    const data = (await Promise.all(rows.map(async (row) => {
+      const stats = (await db
         .prepare(
           `SELECT COUNT(*) as sessions,
                   COUNT(DISTINCT CASE WHEN status = 'completed' THEN exercise_id END) as uniqueExercises
            FROM activity_sessions WHERE child_id = ? AND parent_id = ? AND status IN ('completed', 'ended_early')`
         )
-        .get(row.id, user.id);
+        .get(row.id, user.id));
       return {
         ...formatChild(row),
         sessionCount: stats.sessions || 0,
         uniqueExercisesDone: stats.uniqueExercises || 0,
       };
-    });
+    })));
     return res.json(200, { children: data });
   });
 
@@ -64,29 +64,29 @@ export function registerChildrenRoutes(router) {
 
     const id = newId('chd');
     const ts = nowIso();
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO children (id, parent_id, nickname, age_group, birth_year, avatar, interests, parent_note, archived, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
-    ).run(id, user.id, nickname, ageGroup, birthYear, avatar, JSON.stringify(interests), parentNote, ts, ts);
+    ).run(id, user.id, nickname, ageGroup, birthYear, avatar, JSON.stringify(interests), parentNote, ts, ts));
 
-    const row = db.prepare(`SELECT * FROM children WHERE id = ?`).get(id);
+    const row = (await db.prepare(`SELECT * FROM children WHERE id = ?`).get(id));
     return res.json(201, { child: formatChild(row) });
   });
 
   router.get('/api/children/:id', async ({ db, user, params, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT * FROM children WHERE id = ? AND parent_id = ? AND archived = 0`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!row) return res.json(404, { error: 'Không tìm thấy hồ sơ trẻ.' });
     return res.json(200, { child: formatChild(row) });
   });
 
   router.patch('/api/children/:id', async ({ db, user, params, body, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT * FROM children WHERE id = ? AND parent_id = ? AND archived = 0`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!row) return res.json(404, { error: 'Không tìm thấy hồ sơ trẻ.' });
 
     const nickname = body?.nickname !== undefined ? String(body.nickname).trim() : row.nickname;
@@ -112,27 +112,27 @@ export function registerChildrenRoutes(router) {
       return res.json(400, { error: 'Nhóm tuổi chưa hợp lệ.' });
     }
 
-    db.prepare(
+    (await db.prepare(
       `UPDATE children
        SET nickname = ?, age_group = ?, birth_year = ?, avatar = ?, interests = ?, parent_note = ?, updated_at = ?
        WHERE id = ? AND parent_id = ?`
-    ).run(nickname, ageGroup, birthYear, avatar, JSON.stringify(interests), parentNote, nowIso(), params.id, user.id);
+    ).run(nickname, ageGroup, birthYear, avatar, JSON.stringify(interests), parentNote, nowIso(), params.id, user.id));
 
-    const updated = db.prepare(`SELECT * FROM children WHERE id = ?`).get(params.id);
+    const updated = (await db.prepare(`SELECT * FROM children WHERE id = ?`).get(params.id));
     return res.json(200, { child: formatChild(updated) });
   });
 
   // Full export of child's data (privacy control)
   router.get('/api/children/:id/export', async ({ db, user, params, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT * FROM children WHERE id = ? AND parent_id = ? AND archived = 0`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!row) return res.json(404, { error: 'Không tìm thấy hồ sơ trẻ.' });
 
-    const sessions = db
+    const sessions = (await db
       .prepare(`SELECT * FROM activity_sessions WHERE child_id = ? AND parent_id = ? ORDER BY started_at DESC`)
-      .all(params.id, user.id);
+      .all(params.id, user.id));
 
     return res.json(200, {
       exportedAt: nowIso(),
@@ -148,12 +148,12 @@ export function registerChildrenRoutes(router) {
   // Delete child profile & associated activity sessions (parent privacy control)
   router.delete('/api/children/:id', async ({ db, user, params, res }) => {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
-    const row = db
+    const row = (await db
       .prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ? AND archived = 0`)
-      .get(params.id, user.id);
+      .get(params.id, user.id));
     if (!row) return res.json(404, { error: 'Không tìm thấy hồ sơ trẻ.' });
 
-    db.prepare(`DELETE FROM children WHERE id = ? AND parent_id = ?`).run(params.id, user.id);
+    (await db.prepare(`DELETE FROM children WHERE id = ? AND parent_id = ?`).run(params.id, user.id));
     return res.json(200, { ok: true, deletedId: params.id });
   });
 }

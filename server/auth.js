@@ -21,19 +21,19 @@ export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export function createSession(db, userId) {
+export async function createSession(db, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(token);
   const expiresAt = Date.now() + config.sessionTtlMs;
-  db.prepare(
+  (await db.prepare(
     `INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)`
-  ).run(tokenHash, userId, expiresAt, nowIso());
+  ).run(tokenHash, userId, expiresAt, nowIso()));
   return { token, expiresAt };
 }
 
-export function deleteSession(db, token) {
+export async function deleteSession(db, token) {
   if (!token) return;
-  db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).run(hashToken(token));
+  (await db.prepare(`DELETE FROM auth_sessions WHERE token_hash = ?`).run(hashToken(token)));
 }
 
 export function parseCookies(cookieHeader) {
@@ -69,7 +69,7 @@ export function clearSessionCookie() {
   return buildSessionCookie('', 0);
 }
 
-export function getAuthenticatedUser(db, req) {
+export async function getAuthenticatedUser(db, req) {
   const cookies = parseCookies(req.headers.cookie);
   let token = cookies[config.cookieName] || '';
   if (!token) {
@@ -80,18 +80,19 @@ export function getAuthenticatedUser(db, req) {
   }
   if (!token) return null;
 
-  const row = db
+  const row = (await db
     .prepare(
-      `SELECT u.id, u.email, u.display_name, u.role, u.created_at, s.expires_at
+      `SELECT u.id, u.email, u.display_name, u.role, u.created_at, s.expires_at, p.expires_at AS premium_until
        FROM auth_sessions s
        JOIN users u ON u.id = s.user_id
+       LEFT JOIN subscriptions p ON p.user_id = u.id
        WHERE s.token_hash = ?`
     )
-    .get(hashToken(token));
+    .get(hashToken(token)));
 
   if (!row) return null;
   if (row.expires_at < Date.now()) {
-    deleteSession(db, token);
+    (await deleteSession(db, token));
     return null;
   }
 
@@ -100,6 +101,7 @@ export function getAuthenticatedUser(db, req) {
     email: row.email,
     displayName: row.display_name,
     role: row.role,
+    premium: row.role === 'admin' || (row.premium_until || '') > nowIso(),
     createdAt: row.created_at,
     _token: token,
   };

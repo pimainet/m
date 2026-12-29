@@ -9,6 +9,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerChildrenRoutes } from './routes/children.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerRecommendationRoutes } from './routes/recommendations.js';
+import { registerSubscriptionRoutes } from './routes/subscriptions.js';
 import { registerSessionRoutes } from './routes/sessions.js';
 import { seedContentBank } from './seed/index.js';
 
@@ -45,6 +46,15 @@ function createRouter() {
 }
 
 function readJsonBody(req) {
+  // Vercel đọc sẵn nội dung vào req.body.
+  if (process.env.VERCEL) {
+    try {
+      const b = req.body;
+      if (b !== undefined) return Promise.resolve(typeof b === 'string' || Buffer.isBuffer(b) ? JSON.parse(b.toString() || '{}') : b);
+    } catch {
+      return Promise.reject(new Error('INVALID_JSON'));
+    }
+  }
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -112,12 +122,14 @@ function serveStatic(req, res, pathname) {
 
 export function createAppServer(customDbPath) {
   const db = getDb(customDbPath);
-  seedContentBank(db);
+  // Trên Supabase, bảng và bài tập được nạp một lần bằng `npm run setup:db`.
+  const ready = customDbPath || !process.env.DATABASE_URL ? seedContentBank(db) : Promise.resolve();
+  ready.catch((err) => console.error('[SEED]', err));
 
   const router = createRouter();
   router.get('/api/health', async ({ res }) => {
-    const exCount = db.prepare(`SELECT COUNT(*) as c FROM exercises WHERE review_status = 'approved'`).get().c;
-    const gtCount = db.prepare(`SELECT COUNT(*) as c FROM game_types`).get().c;
+    const exCount = (await db.prepare(`SELECT COUNT(*) as c FROM exercises WHERE review_status = 'approved'`).get()).c;
+    const gtCount = (await db.prepare(`SELECT COUNT(*) as c FROM game_types`).get()).c;
     return res.json(200, { ok: true, service: 'mam-tu-duy', approvedExercises: exCount, gameTypes: gtCount });
   });
 
@@ -127,6 +139,7 @@ export function createAppServer(customDbPath) {
   registerSessionRoutes(router);
   registerRecommendationRoutes(router);
   registerAdminRoutes(router);
+  registerSubscriptionRoutes(router);
 
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -162,8 +175,9 @@ export function createAppServer(customDbPath) {
         params[k] = decodeURIComponent(m[idx + 1]);
       });
 
+      await ready;
       const body = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' ? await readJsonBody(req) : {};
-      const user = getAuthenticatedUser(db, req);
+      const user = (await getAuthenticatedUser(db, req));
 
       await match.handler({
         db,
@@ -196,8 +210,8 @@ if (isMain) {
     console.log(`Mầm Tư Duy server running at http://${config.host}:${config.port}`);
   });
   process.on('SIGINT', () => {
-    server.close(() => {
-      closeDb();
+    server.close(async () => {
+      (await closeDb());
       process.exit(0);
     });
   });

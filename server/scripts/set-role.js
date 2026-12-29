@@ -8,13 +8,13 @@ if (!emailArg || !['parent', 'admin'].includes(roleArg)) {
 
 const db = getDb();
 const email = emailArg.trim().toLowerCase();
-const info = db
+const info = (await db
   .prepare(`UPDATE users SET role = ?, updated_at = ? WHERE email = ?`)
-  .run(roleArg, nowIso(), email);
+  .run(roleArg, nowIso(), email));
 
 if (info.changes === 0) {
   console.error(`Không tìm thấy tài khoản với email: ${email}`);
   process.exit(1);
 }
 console.log(`Đã cập nhật quyền của ${email} thành "${roleArg}".`);
-closeDb();
+(await closeDb());

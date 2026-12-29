@@ -11,7 +11,7 @@ export const config = {
   publicDir: path.join(ROOT_DIR, 'public'),
   sessionTtlMs: Number(process.env.SESSION_TTL_DAYS || 14) * 24 * 60 * 60 * 1000,
   cookieName: 'mtd_session',
-  secureCookie: process.env.COOKIE_SECURE === 'true',
+  secureCookie: process.env.COOKIE_SECURE === 'true' || Boolean(process.env.VERCEL),
   adminEmails: new Set(
     (process.env.ADMIN_EMAILS || '')
       .split(',')

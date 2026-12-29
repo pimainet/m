@@ -15,36 +15,36 @@ function requireAdmin(user, res) {
   return true;
 }
 
-function loadMaps(db) {
-  const gts = db.prepare(`SELECT id, competency_id as competencyId, title, engine FROM game_types`).all();
-  const tpls = db.prepare(`SELECT id, game_type_id as gameTypeId, title FROM templates`).all();
+async function loadMaps(db) {
+  const gts = (await db.prepare(`SELECT id, competency_id as competencyId, title, engine FROM game_types`).all());
+  const tpls = (await db.prepare(`SELECT id, game_type_id as gameTypeId, title FROM templates`).all());
   return {
     gameTypesById: new Map(gts.map((g) => [g.id, g])),
     templatesById: new Map(tpls.map((t) => [t.id, t])),
   };
 }
 
-function snapshotExercise(db, exId, version, changeNote, changedBy) {
-  const row = db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(exId);
+async function snapshotExercise(db, exId, version, changeNote, changedBy) {
+  const row = (await db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(exId));
   if (!row) return;
-  const variants = db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ?`).all(exId);
-  db.prepare(
+  const variants = (await db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ?`).all(exId));
+  (await db.prepare(
     `INSERT INTO exercise_versions (exercise_id, version, change_note, changed_by, snapshot, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(exId, version, changeNote, changedBy, JSON.stringify(serializeExercise(row, variants)), nowIso());
+  ).run(exId, version, changeNote, changedBy, JSON.stringify(serializeExercise(row, variants)), nowIso()));
 }
 
 export function registerAdminRoutes(router) {
   router.get('/api/admin/overview', async ({ db, user, res }) => {
     if (!requireAdmin(user, res)) return;
-    const totalExercises = db.prepare(`SELECT COUNT(*) as c FROM exercises`).get().c;
-    const byStatus = db
+    const totalExercises = (await db.prepare(`SELECT COUNT(*) as c FROM exercises`).get()).c;
+    const byStatus = (await db
       .prepare(`SELECT review_status as status, COUNT(*) as count FROM exercises GROUP BY review_status`)
-      .all();
-    const totalTemplates = db.prepare(`SELECT COUNT(*) as c FROM templates`).get().c;
-    const totalVariants = db.prepare(`SELECT COUNT(*) as c FROM exercise_variants`).get().c;
-    const totalGameTypes = db.prepare(`SELECT COUNT(*) as c FROM game_types`).get().c;
-    const perGameType = db
+      .all());
+    const totalTemplates = (await db.prepare(`SELECT COUNT(*) as c FROM templates`).get()).c;
+    const totalVariants = (await db.prepare(`SELECT COUNT(*) as c FROM exercise_variants`).get()).c;
+    const totalGameTypes = (await db.prepare(`SELECT COUNT(*) as c FROM game_types`).get()).c;
+    const perGameType = (await db
       .prepare(
         `SELECT g.id, g.title, g.competency_id as competencyId, g.target_bank_size as targetBankSize,
                 COUNT(CASE WHEN e.review_status = 'approved' THEN 1 END) as approvedCount,
@@ -55,7 +55,7 @@ export function registerAdminRoutes(router) {
          GROUP BY g.id
          ORDER BY g.sort_order ASC`
       )
-      .all();
+      .all());
     return res.json(200, {
       totalGameTypes,
       totalTemplates,
@@ -70,10 +70,10 @@ export function registerAdminRoutes(router) {
     if (!requireAdmin(user, res)) return;
     const gameTypeId = query.get('gameTypeId');
     const rows = gameTypeId
-      ? db.prepare(`SELECT * FROM templates WHERE game_type_id = ? ORDER BY id`).all(gameTypeId)
-      : db.prepare(`SELECT * FROM templates ORDER BY game_type_id, id`).all();
+      ? (await db.prepare(`SELECT * FROM templates WHERE game_type_id = ? ORDER BY id`).all(gameTypeId))
+      : (await db.prepare(`SELECT * FROM templates ORDER BY game_type_id, id`).all());
     return res.json(200, {
-      templates: rows.map((t) => ({
+      templates: (await Promise.all(rows.map(async (t) => ({
         id: t.id,
         gameTypeId: t.game_type_id,
         title: t.title,
@@ -82,10 +82,10 @@ export function registerAdminRoutes(router) {
         slotSchema: safeJsonParse(t.slot_schema, {}),
         ageGroups: safeJsonParse(t.age_groups, ['6-8']),
         status: t.status,
-        exerciseCount: db.prepare(`SELECT COUNT(*) as c FROM exercises WHERE template_id = ?`).get(t.id).c,
+        exerciseCount: (await db.prepare(`SELECT COUNT(*) as c FROM exercises WHERE template_id = ?`).get(t.id)).c,
         createdAt: t.created_at,
         updatedAt: t.updated_at,
-      })),
+      })))),
     });
   });
 
@@ -98,13 +98,13 @@ export function registerAdminRoutes(router) {
     if (!gameTypeId || !title || !thinkingStructure) {
       return res.json(400, { error: 'Thiếu gameTypeId, title hoặc thinkingStructure.' });
     }
-    const gt = db.prepare(`SELECT id FROM game_types WHERE id = ?`).get(gameTypeId);
+    const gt = (await db.prepare(`SELECT id FROM game_types WHERE id = ?`).get(gameTypeId));
     if (!gt) return res.json(400, { error: 'Dạng trò chơi không tồn tại.' });
-    if (db.prepare(`SELECT id FROM templates WHERE id = ?`).get(id)) {
+    if ((await db.prepare(`SELECT id FROM templates WHERE id = ?`).get(id))) {
       return res.json(409, { error: `Mã mẫu gốc ${id} đã tồn tại.` });
     }
     const ts = nowIso();
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO templates (id, game_type_id, title, thinking_structure, difficulty_range, slot_schema, age_groups, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`
     ).run(
@@ -117,7 +117,7 @@ export function registerAdminRoutes(router) {
       JSON.stringify(Array.isArray(body?.ageGroups) ? body.ageGroups : ['6-8']),
       ts,
       ts
-    );
+    ));
     return res.json(201, { id });
   });
 
@@ -143,7 +143,7 @@ export function registerAdminRoutes(router) {
       params.push(ageGroup);
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    let rows = db.prepare(`SELECT * FROM exercises ${where} ORDER BY updated_at DESC, id ASC`).all(...params);
+    let rows = (await db.prepare(`SELECT * FROM exercises ${where} ORDER BY updated_at DESC, id ASC`).all(...params));
     if (q) {
       rows = rows.filter(
         (r) =>
@@ -153,17 +153,17 @@ export function registerAdminRoutes(router) {
       );
     }
     return res.json(200, {
-      exercises: rows.map((r) => {
-        const variants = db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? ORDER BY id`).all(r.id);
+      exercises: (await Promise.all(rows.map(async (r) => {
+        const variants = (await db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? ORDER BY id`).all(r.id));
         return serializeExercise(r, variants);
-      }),
+      }))),
     });
   });
 
   // Create new exercise (always enters draft or pending_review — never auto-approved unless explicit admin action!)
   router.post('/api/admin/exercises', async ({ db, user, body, res }) => {
     if (!requireAdmin(user, res)) return;
-    const maps = loadMaps(db);
+    const maps = (await loadMaps(db));
     const id = String(body?.id || '').trim() || newId('EX').toUpperCase();
     const ex = {
       ...body,
@@ -175,13 +175,13 @@ export function registerAdminRoutes(router) {
     if (errors.length > 0) {
       return res.json(400, { error: 'Bài tập chưa đạt chuẩn kiểm tra.', details: errors });
     }
-    if (db.prepare(`SELECT id FROM exercises WHERE id = ?`).get(id)) {
+    if ((await db.prepare(`SELECT id FROM exercises WHERE id = ?`).get(id))) {
       return res.json(409, { error: `Mã bài tập ${id} đã tồn tại.` });
     }
 
     const ts = nowIso();
-    runInTransaction(db, () => {
-      db.prepare(
+    (await runInTransaction(db, async () => {
+      (await db.prepare(
         `INSERT INTO exercises (
           id, competency_id, game_type_id, template_id, age_group, title, thinking_goal, difficulty,
           question, rephrase_prompt, why_prompt, challenge_prompt,
@@ -198,18 +198,18 @@ export function registerAdminRoutes(router) {
         String(ex.householdActivity || ''), JSON.stringify(ex.extensionQuestions), JSON.stringify(ex.observationCriteria),
         ex.reviewStatus, ex.contentVersion, JSON.stringify(Array.isArray(ex.tags) ? ex.tags : []),
         ts, ts
-      );
-      snapshotExercise(db, ex.id, ex.contentVersion, 'Tạo mới bài tập', user.email);
-    });
+      ));
+      (await snapshotExercise(db, ex.id, ex.contentVersion, 'Tạo mới bài tập', user.email));
+    }));
 
-    const row = db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(id);
+    const row = (await db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(id));
     return res.json(201, { exercise: serializeExercise(row, []) });
   });
 
   // Update exercise (creates new minor version snapshot)
   router.patch('/api/admin/exercises/:id', async ({ db, user, params, body, res }) => {
     if (!requireAdmin(user, res)) return;
-    const existing = db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(params.id);
+    const existing = (await db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(params.id));
     if (!existing) return res.json(404, { error: 'Không tìm thấy bài tập.' });
 
     const current = serializeExercise(existing, []);
@@ -220,14 +220,14 @@ export function registerAdminRoutes(router) {
       reviewStatus: current.reviewStatus === 'approved' && body?.requireReReview ? 'pending_review' : current.reviewStatus,
       contentVersion: bumpVersion(current.contentVersion, 'minor'),
     };
-    const errors = validateExercise(merged, loadMaps(db));
+    const errors = validateExercise(merged, (await loadMaps(db)));
     if (errors.length > 0) {
       return res.json(400, { error: 'Nội dung cập nhật chưa đạt chuẩn.', details: errors });
     }
 
     const ts = nowIso();
-    runInTransaction(db, () => {
-      db.prepare(
+    (await runInTransaction(db, async () => {
+      (await db.prepare(
         `UPDATE exercises SET
           competency_id = ?, game_type_id = ?, template_id = ?, age_group = ?,
           title = ?, thinking_goal = ?, difficulty = ?,
@@ -245,19 +245,19 @@ export function registerAdminRoutes(router) {
         String(merged.householdActivity || ''), JSON.stringify(merged.extensionQuestions), JSON.stringify(merged.observationCriteria),
         merged.reviewStatus, merged.contentVersion, JSON.stringify(merged.tags || []),
         ts, existing.id
-      );
-      snapshotExercise(db, existing.id, merged.contentVersion, String(body?.changeNote || 'Cập nhật nội dung'), user.email);
-    });
+      ));
+      (await snapshotExercise(db, existing.id, merged.contentVersion, String(body?.changeNote || 'Cập nhật nội dung'), user.email));
+    }));
 
-    const row = db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(existing.id);
-    const variants = db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? ORDER BY id`).all(existing.id);
+    const row = (await db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(existing.id));
+    const variants = (await db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? ORDER BY id`).all(existing.id));
     return res.json(200, { exercise: serializeExercise(row, variants) });
   });
 
   // Review workflow: approve / submit / deprecate
   router.post('/api/admin/exercises/:id/review', async ({ db, user, params, body, res }) => {
     if (!requireAdmin(user, res)) return;
-    const existing = db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(params.id);
+    const existing = (await db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(params.id));
     if (!existing) return res.json(404, { error: 'Không tìm thấy bài tập.' });
 
     const action = String(body?.action || '');
@@ -271,7 +271,7 @@ export function registerAdminRoutes(router) {
     if (!nextStatus) return res.json(400, { error: 'Hành động kiểm duyệt không hợp lệ.' });
 
     if (nextStatus === 'approved') {
-      const errors = validateExercise(serializeExercise(existing, []), loadMaps(db));
+      const errors = validateExercise(serializeExercise(existing, []), (await loadMaps(db)));
       if (errors.length > 0) {
         return res.json(400, { error: 'Không thể xuất bản bài tập còn lỗi.', details: errors });
       }
@@ -279,22 +279,22 @@ export function registerAdminRoutes(router) {
 
     const nextVersion = nextStatus === 'approved' ? bumpVersion(existing.content_version, 'major') : existing.content_version;
     const ts = nowIso();
-    runInTransaction(db, () => {
-      db.prepare(
+    (await runInTransaction(db, async () => {
+      (await db.prepare(
         `UPDATE exercises SET review_status = ?, reviewed_by = ?, reviewed_at = ?, content_version = ?, updated_at = ?
          WHERE id = ?`
-      ).run(nextStatus, user.email, ts, nextVersion, ts, existing.id);
-      snapshotExercise(db, existing.id, nextVersion, String(body?.note || `Chuyển trạng thái: ${nextStatus}`), user.email);
-    });
+      ).run(nextStatus, user.email, ts, nextVersion, ts, existing.id));
+      (await snapshotExercise(db, existing.id, nextVersion, String(body?.note || `Chuyển trạng thái: ${nextStatus}`), user.email));
+    }));
 
-    const row = db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(existing.id);
+    const row = (await db.prepare(`SELECT * FROM exercises WHERE id = ?`).get(existing.id));
     return res.json(200, { exercise: serializeExercise(row, []) });
   });
 
   // Variant management
   router.post('/api/admin/exercises/:id/variants', async ({ db, user, params, body, res }) => {
     if (!requireAdmin(user, res)) return;
-    const existing = db.prepare(`SELECT id FROM exercises WHERE id = ?`).get(params.id);
+    const existing = (await db.prepare(`SELECT id FROM exercises WHERE id = ?`).get(params.id));
     if (!existing) return res.json(404, { error: 'Không tìm thấy bài tập.' });
 
     const label = String(body?.label || '').trim();
@@ -304,7 +304,7 @@ export function registerAdminRoutes(router) {
     }
     const id = String(body?.id || '').trim() || `${params.id}-V${Math.floor(Math.random() * 900 + 100)}`;
     const ts = nowIso();
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO exercise_variants (id, exercise_id, label, context_note, question, display_data, answer, explanation, hints, status, content_version, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1.0', ?, ?)`
     ).run(
@@ -320,16 +320,16 @@ export function registerAdminRoutes(router) {
       body?.status === 'approved' ? 'approved' : 'draft',
       ts,
       ts
-    );
+    ));
     return res.json(201, { id });
   });
 
   // Version history
   router.get('/api/admin/exercises/:id/versions', async ({ db, user, params, res }) => {
     if (!requireAdmin(user, res)) return;
-    const rows = db
+    const rows = (await db
       .prepare(`SELECT id, version, change_note, changed_by, created_at FROM exercise_versions WHERE exercise_id = ? ORDER BY id DESC`)
-      .all(params.id);
+      .all(params.id));
     return res.json(200, { versions: rows });
   });
 
@@ -339,11 +339,11 @@ export function registerAdminRoutes(router) {
     const items = Array.isArray(body?.exercises) ? body.exercises : [];
     if (items.length === 0) return res.json(400, { error: 'Danh sách bài tập rỗng.' });
 
-    const maps = loadMaps(db);
+    const maps = (await loadMaps(db));
     const report = { imported: [], rejected: [] };
     const ts = nowIso();
 
-    runInTransaction(db, () => {
+    (await runInTransaction(db, async () => {
       for (const raw of items) {
         const ex = {
           ...raw,
@@ -355,11 +355,11 @@ export function registerAdminRoutes(router) {
           report.rejected.push({ id: ex.id || '(không có mã)', errors });
           continue;
         }
-        if (db.prepare(`SELECT id FROM exercises WHERE id = ?`).get(ex.id)) {
+        if ((await db.prepare(`SELECT id FROM exercises WHERE id = ?`).get(ex.id))) {
           report.rejected.push({ id: ex.id, errors: ['Mã bài tập đã tồn tại (không ghi đè tự động)'] });
           continue;
         }
-        db.prepare(
+        (await db.prepare(
           `INSERT INTO exercises (
             id, competency_id, game_type_id, template_id, age_group, title, thinking_goal, difficulty,
             question, rephrase_prompt, why_prompt, challenge_prompt,
@@ -375,11 +375,11 @@ export function registerAdminRoutes(router) {
           ex.explanation, JSON.stringify(ex.hints), JSON.stringify(ex.parentGuide),
           String(ex.householdActivity || ''), JSON.stringify(ex.extensionQuestions), JSON.stringify(ex.observationCriteria),
           ex.contentVersion, JSON.stringify(ex.tags || []), ts, ts
-        );
-        snapshotExercise(db, ex.id, ex.contentVersion, 'Nhập từ JSON (chờ kiểm duyệt)', user.email);
+        ));
+        (await snapshotExercise(db, ex.id, ex.contentVersion, 'Nhập từ JSON (chờ kiểm duyệt)', user.email));
         report.imported.push(ex.id);
       }
-    });
+    }));
 
     return res.json(200, report);
   });
@@ -387,11 +387,11 @@ export function registerAdminRoutes(router) {
   // Export full bank as JSON
   router.get('/api/admin/export', async ({ db, user, res }) => {
     if (!requireAdmin(user, res)) return;
-    const rows = db.prepare(`SELECT * FROM exercises ORDER BY competency_id, game_type_id, id`).all();
-    const exercises = rows.map((r) => {
-      const variants = db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? ORDER BY id`).all(r.id);
+    const rows = (await db.prepare(`SELECT * FROM exercises ORDER BY competency_id, game_type_id, id`).all());
+    const exercises = (await Promise.all(rows.map(async (r) => {
+      const variants = (await db.prepare(`SELECT * FROM exercise_variants WHERE exercise_id = ? ORDER BY id`).all(r.id));
       return serializeExercise(r, variants);
-    });
+    })));
     return res.json(200, { exportedAt: nowIso(), count: exercises.length, exercises });
   });
 }
