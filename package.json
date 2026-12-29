@@ -1,0 +1,19 @@
+{
+  "name": "mam-tu-duy-mvp",
+  "version": "1.0.0",
+  "description": "Ứng dụng rèn luyện tư duy cho trẻ 3–10 tuổi (MVP trọng tâm 6–8 tuổi) dành cho cha mẹ đồng hành cùng con.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "seed": "node server/seed/index.js",
+    "seed:demo": "node server/scripts/seed-demo.js",
+    "make-admin": "node server/scripts/set-role.js",
+    "validate:content": "node server/scripts/validate-content.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Mầm Tư Duy",
+  "short_name": "Mầm Tư Duy",
+  "description": "Đồng hành cùng con rèn luyện tư duy qua trò chơi đời sống",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F1",
+  "theme_color": "#2B8A6E",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='48' fill='%232B8A6E'/%3E%3Cpath d='M96 144V84M96 96c-30 0-48-18-48-42 24 0 42 12 48 42zm0-12c6-30 24-42 48-42 0 24-18 42-48 42z' fill='%23FFF7E8' stroke='%23FFF7E8' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
