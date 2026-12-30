@@ -1,0 +1,40 @@
+import { freeExerciseIds } from '../plan.js';
+
+// Lộ trình một chuyên đề: từ dễ đến khó, mỗi bài kèm các biến thể để luyện kỹ.
+export function registerPathRoutes(router) {
+  router.get('/api/path', async ({ db, user, query, res }) => {
+    if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
+    const childId = query.get('childId');
+    const topic = query.get('topic');
+    const child = await db.prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ? AND archived = 0`).get(childId, user.id);
+    if (!child) return res.json(404, { error: 'Không tìm thấy hồ sơ bé.' });
+
+    let exercises = await db.prepare(
+      `SELECT e.id, e.title, e.difficulty FROM exercises e JOIN game_types g ON g.id = e.game_type_id
+       WHERE g.competency_id = ? AND e.review_status = 'approved' ORDER BY e.difficulty, g.sort_order, e.id`
+    ).all(topic);
+    if (!user.premium) {
+      const free = await freeExerciseIds(db);
+      exercises = exercises.filter((e) => free.has(e.id));
+    }
+    const variants = await db.prepare(`SELECT id, exercise_id FROM exercise_variants ORDER BY id`).all();
+    const items = exercises.flatMap((e) =>
+      ['', ...variants.filter((v) => v.exercise_id === e.id).map((v) => v.id)]
+        .map((variantId) => ({ exerciseId: e.id, variantId, title: e.title, difficulty: Number(e.difficulty) })));
+
+    const sessions = await db.prepare(
+      `SELECT exercise_id, variant_id, support_level, status FROM activity_sessions WHERE child_id = ? ORDER BY updated_at`
+    ).all(childId);
+    const keyOf = (ex, v) => `${ex}|${v || ''}`;
+    const solved = new Set(sessions
+      .filter((s) => s.status === 'completed' && s.support_level === 'independent')
+      .map((s) => keyOf(s.exercise_id, s.variant_id)));
+    const lastRow = sessions.at(-1);
+    const last = lastRow && keyOf(lastRow.exercise_id, lastRow.variant_id);
+
+    const open = items.filter((i) => !solved.has(keyOf(i.exerciseId, i.variantId)));
+    const next = open.find((i) => keyOf(i.exerciseId, i.variantId) !== last) || open[0] || items[0] || null;
+    const done = items.length - open.length;
+    return res.json(200, { next, done, total: items.length, mastered: items.length > 0 && done >= items.length * 0.8 });
+  });
+}

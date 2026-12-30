@@ -19,6 +19,16 @@ it('khóa bài trả phí, admin kích hoạt rồi tắt được', async () =>
   assert.equal((await call('/exercises/PAT-NEXT-001', parent)).status, 200);
   assert.equal((await call('/exercises/PAT-NEXT-005', parent)).status, 403);
   assert.equal((await call('/sessions', parent, { childId: kid.id, exerciseId: 'PAT-NEXT-005' })).status, 403);
+  // Lộ trình: bám một chuyên đề, làm được thì sang bài kế, không nhảy chủ đề.
+  const path = () => call(`/path?childId=${kid.id}&topic=pattern`, parent).then((r) => r.data);
+  const first = (await path()).next;
+  const s = (await call('/sessions', parent, { childId: kid.id, exerciseId: first.exerciseId })).data.session;
+  await fetch(`${base}/sessions/${s.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', cookie: parent }, body: JSON.stringify({ status: 'completed', supportLevel: 'independent' }) });
+  const after = await path();
+  assert.equal(after.done, 1);
+  assert.equal(after.next.exerciseId, first.exerciseId);
+  assert.notEqual(after.next.variantId, first.variantId);
+  assert.equal((await call(`/path?childId=${kid.id}&topic=pattern`, admin)).status, 404);
   assert.equal((await call('/admin/subscriptions', parent, { email: 'p@b.vn', months: 1 })).status, 403);
 
   assert.equal((await call('/admin/subscriptions', admin, { email: 'p@b.vn', months: 1 })).status, 200);

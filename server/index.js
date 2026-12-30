@@ -10,6 +10,7 @@ import { registerChildrenRoutes } from './routes/children.js';
 import { registerContentRoutes } from './routes/content.js';
 import { registerRecommendationRoutes } from './routes/recommendations.js';
 import { registerSubscriptionRoutes } from './routes/subscriptions.js';
+import { registerPathRoutes } from './routes/path.js';
 import { registerSessionRoutes } from './routes/sessions.js';
 import { seedContentBank } from './seed/index.js';
 
@@ -139,6 +140,7 @@ export function createAppServer(customDbPath) {
   registerSessionRoutes(router);
   registerRecommendationRoutes(router);
   registerAdminRoutes(router);
+  registerPathRoutes(router);
   registerSubscriptionRoutes(router);
 
   const server = http.createServer(async (req, res) => {

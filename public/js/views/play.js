@@ -1,6 +1,7 @@
 import { api, enqueuePendingPatch } from '../api.js';
 import { mountGameEngine } from '../engines/index.js';
 import { celebrate } from '../celebrate.js';
+import { playHash } from '../topic.js';
 import { resolveContent } from '../variant.js';
 import { difficultyLabel, escapeHtml, UI_ICONS } from '../icons.js';
 
@@ -73,7 +74,7 @@ export async function renderPlayView(container, ctx) {
     checks: [],
   };
   let savedResult = null;
-  let nextSuggestions = [];
+  let pathInfo = null;
 
   if (sessionId) {
     try {
@@ -192,13 +193,9 @@ export async function renderPlayView(container, ctx) {
       savedResult = { offline: false };
       clearDraft(draftKey);
       try {
-        const rec = await api(`/api/recommendations?childId=${encodeURIComponent(activeChild.id)}`);
-        nextSuggestions = (rec.todayPlan || []).filter((x) => x.exerciseId !== exercise.id).slice(0, 2);
-        if (nextSuggestions.length === 0) {
-          nextSuggestions = (rec.balancedNext || []).filter((x) => x.exerciseId !== exercise.id).slice(0, 2);
-        }
+        pathInfo = await api(`/api/path?childId=${encodeURIComponent(activeChild.id)}&topic=${competency.id}`);
       } catch {
-        nextSuggestions = [];
+        pathInfo = null;
       }
     } catch (err) {
       if (err.offline || err.status >= 500 || err.status === 401) {
@@ -475,13 +472,14 @@ export async function renderPlayView(container, ctx) {
       return;
     }
 
-    const next = nextSuggestions[0];
+    const next = pathInfo?.next;
     container.innerHTML = `
       <div class="play-shell">
         ${header}
         <div class="card" style="text-align:center">
           <div style="font-size:4rem">🎈</div>
           <h2>Đã lưu!</h2>
+          ${pathInfo?.mastered ? `<p>🏆 Bé rất giỏi chuyên đề này. Ba mẹ có thể đổi chuyên đề ở Trang chủ.</p>` : ''}
           ${savedResult?.offline ? '<p class="small muted">Sẽ đồng bộ khi có mạng.</p>' : ''}
           <div class="stack">
             ${next ? '<button type="button" class="btn btn-primary btn-block" id="btn-next">Chơi tiếp ▶</button>' : ''}
@@ -492,9 +490,7 @@ export async function renderPlayView(container, ctx) {
     bindCommon(container);
     container.querySelector('#btn-go-home').addEventListener('click', () => navigate('#/home'));
     container.querySelector('#btn-next')?.addEventListener('click', () => {
-      const qs = new URLSearchParams({ ex: next.exerciseId });
-      if (next.suggestedVariant) qs.set('variant', next.suggestedVariant.id);
-      navigate(`#/play?${qs.toString()}`);
+      navigate(playHash(next));
     });
   };
 
