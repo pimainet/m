@@ -1,3 +1,4 @@
+import { celebrate } from '../celebrate.js';
 import { LEVELS, makeProblem, nextState } from '../generator.js';
 import { escapeHtml as e } from '../icons.js';
 
@@ -23,15 +24,13 @@ export function renderPractice(el, ctx, back) {
       ${tip ? `<p class="hint-box">${tip}</p>` : ''}
       <p>${e(p.story)}</p>
       <p style="font-size:2rem;text-align:center">${p.seq.map(e).join(p.level === 3 ? ' → ' : ' ')} <strong>${p.level === 3 ? '→ ' : ''}?</strong></p>
-      <p class="tiny muted">${e(p.prep)}</p>
-      <h3>Hỏi con, từng câu</h3><ol>${p.questions.map((q) => `<li>${e(q)}</li>`).join('')}</ol>
+      <p><strong>Hỏi con:</strong> ${e(p.questions[2])}</p>
+      <details><summary>Con bí?</summary><p>${e(p.questions[0])}</p><p>${e(p.questions[1])}</p></details>
       <details><summary>Đáp án cho ba mẹ</summary><p>${e(p.answer)}</p></details>
-      <details><summary>Thử thách ngược</summary><p>${e(p.twist)}</p></details>
-      <details><summary>Con sáng tạo</summary><p>${e(p.create)}</p></details>
       <div class="stack">
-        <button type="button" class="btn btn-secondary btn-block" data-solo="1">Con tự làm được</button>
-        <button type="button" class="btn btn-secondary btn-block" data-solo="0">Đang học, giúp tiếp</button>
-        <button type="button" class="btn btn-ghost btn-block" id="back">Dừng ở đây</button>
+        <button type="button" class="btn btn-primary btn-block" data-solo="1">💪 Con tự làm</button>
+        <button type="button" class="btn btn-secondary btn-block" data-solo="0">🤝 Ba mẹ có giúp</button>
+        <button type="button" class="btn btn-ghost btn-block" id="back">Nghỉ thôi</button>
       </div></div>`;
     window.scrollTo({ top: 0 });
     el.querySelector('#back').addEventListener('click', back);
@@ -46,6 +45,7 @@ export function renderPractice(el, ctx, back) {
       const lockedUp = !ctx.user.premium && state.level > 0;
       if (lockedUp) state.level = 0;
       save();
+      celebrate(state.level > before ? 'Lên mức mới!' : 'Cố gắng tốt lắm!');
       show(lockedUp ? 'Con đã vững mức 1. Các mức sau thuộc Gói gia đình.' : state.level > before ? 'Con đã vững. Mở mức mới!' : 'Đã ghi nhận. Đây là đề tiếp theo, dừng lúc nào cũng được.');
     }));
   };

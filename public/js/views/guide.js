@@ -1,5 +1,6 @@
 import { GUIDES } from '../guides-data.js';
 import { escapeHtml as e } from '../icons.js';
+import { celebrate } from '../celebrate.js';
 import { renderPractice } from './practice.js';
 
 const STEPS = ['Kể chuyện', 'Hỏi gợi mở', 'Thử thách ngược', 'Con sáng tạo'];
@@ -57,6 +58,7 @@ export function renderGuideView(el, ctx) {
     on('[data-mark]', (b) => {
       marks[g.id] = b.dataset.mark;
       try { localStorage.setItem(key, JSON.stringify(marks)); } catch { /* bỏ qua */ }
+      celebrate('Xong một bài rồi!');
       list();
     });
   };
