@@ -105,7 +105,9 @@ export function resolveContent(exercise, engine, variantId) {
   }
   const displayData = variant.displayData || exercise.displayData;
   const answer = variant.answer || exercise.answer;
-  return {
+  // Bài soi gương có luật riêng: phải nói rõ, nếu không bé đi tìm nhóm lặp lại.
+  const mirror = engine === 'sequence_breaker' && /soi gương/i.test(exercise.question || '');
+  const content = {
     variant,
     question: variant.question || QUESTIONS[engine]?.(displayData) || exercise.question,
     displayData,
@@ -118,4 +120,13 @@ export function resolveContent(exercise, engine, variantId) {
     challengePrompt: '',
     extensionQuestions: [],
   };
+  if (mirror) {
+    content.question = variant.question || 'Hàng này xếp soi gương: hai bên giống nhau. Ô nào đang bị lệch?';
+    content.hints = variant.hints || [
+      'Đặt một ngón tay vào ô đầu, một ngón vào ô cuối. Hai ô có giống nhau không?',
+      'Nhích cả hai ngón vào trong một ô rồi so tiếp.',
+      'Cặp nào không giống nhau?',
+    ];
+  }
+  return content;
 }

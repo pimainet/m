@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mam-tu-duy-v19';
+const CACHE_NAME = 'mam-tu-duy-v20';
 const APP_SHELL = [
   '/',
   '/index.html',
