@@ -1,4 +1,3 @@
-import { celebrate } from '../celebrate.js';
 import { getTopic, playHash, setTopic, TOPICS, WORLDS } from '../topic.js';
 import { api } from '../api.js';
 import { difficultyLabel, escapeHtml, renderAvatar, UI_ICONS } from '../icons.js';
@@ -28,67 +27,72 @@ export async function renderHomeView(container, ctx) {
   }
 
   const topic = getTopic(activeChild.id);
-  let path;
+  const names = Object.fromEntries(TOPICS);
+  // Không có ?world: màn chọn vùng đất. Có: bản đồ hành trình của vùng đó.
+  const view = new URLSearchParams(location.hash.split('?')[1] || '').get('world');
+  let paths;
   try {
-    path = await api(`/api/path?childId=${encodeURIComponent(activeChild.id)}&topic=${topic}`);
+    paths = Object.fromEntries(await Promise.all(TOPICS.map(async ([id]) =>
+      [id, await api(`/api/path?childId=${encodeURIComponent(activeChild.id)}&topic=${id}`)])));
   } catch (err) {
     container.innerHTML = `<div class="card empty-state"><p>${escapeHtml(err.message)}</p></div>`;
     return;
   }
-  const names = Object.fromEntries(TOPICS);
-  const world = WORLDS[topic];
-  const stage = path.stages[path.current] || { title: '', done: 0, total: 0 };
-  const shift = [0, 45, 65, 45, 0, -45, -65, -45];
-  const nodes = Array.from({ length: stage.total }, (_, i) => {
-    const x = `style="transform:translateX(${shift[i % 8]}px)"`;
-    if (i === stage.done && path.next) return `<button type="button" class="node now" id="btn-learn" ${x} aria-label="Chơi bài tiếp theo">${world.guide}</button>`;
-    return `<span class="node ${i < stage.done ? 'done' : ''}" ${x}>${i < stage.done ? '⭐' : ''}</span>`;
-  }).join('');
-  const prizes = path.stages.map((s, i) => `<span class="prize ${s.cleared ? 'won' : ''}" title="${escapeHtml(s.title)}">${world.prizes[i % 6]}</span>`).join('');
-
-  container.innerHTML = `
-    <div class="kid-top">
-      <strong>${escapeHtml(activeChild.nickname)} · ⭐ ${path.done}</strong>
+  const path = paths[topic];
+  const stars = TOPICS.reduce((n, [id]) => n + paths[id].done, 0);
+  const top = `<div class="kid-top">
+      <strong>${escapeHtml(activeChild.nickname)} · ⭐ ${stars}</strong>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-parent">👤 Ba mẹ (giữ)</button>
-    </div>
-    <div class="world" style="background:${world.bg}">
-      <h2>${world.name}</h2>
-      <p>${world.guide} ${world.quest}</p>
-      <div class="prizes">${prizes}</div>
-      <button type="button" class="btn btn-secondary btn-block" id="btn-map">🗺️ Ba mẹ chọn hành trình</button>
-    </div>
-    <h3 style="text-align:center">Chặng ${path.current + 1}/${path.stages.length}: ${escapeHtml(stage.title)}</h3>
-    <p class="small" style="text-align:center">Qua chặng để nhận ${world.prizes[path.current % 6]}</p>
-    <div class="kid-path">${nodes}<span class="node" style="font-size:2.4rem">${world.prizes[path.current % 6]}</span></div>
-    ${path.mastered ? '<p style="text-align:center">🏆 Con đã khám phá hết vùng đất này! Ba mẹ chọn hành trình mới nhé.</p>' : ''}`;
+    </div>`;
 
-  container.querySelector('#btn-learn')?.addEventListener('click', () => navigate(playHash(path.next)));
-
-  // Ăn mừng khi vừa có thêm báu vật.
-  const wonKey = `mtd_won_${activeChild.id}_${topic}`;
-  const won = path.stages.filter((s) => s.cleared).length;
-  try {
-    const before = localStorage.getItem(wonKey);
-    if (before !== null && won > Number(before)) celebrate('Con nhận được báu vật mới!');
-    localStorage.setItem(wonKey, won);
-  } catch { /* bỏ qua */ }
-
-  container.querySelector('#btn-map').addEventListener('click', () => {
-    container.innerHTML = `
-      <h2 style="text-align:center">Bản đồ khám phá</h2>
-      <p class="small" style="text-align:center">Ba mẹ chọn vùng đất cho ${escapeHtml(activeChild.nickname)}</p>
-      ${TOPICS.map(([id, label]) => `<button type="button" class="world" data-topic="${id}" style="background:${WORLDS[id].bg}">
-        <span style="font-size:3rem">${WORLDS[id].guide}</span>
-        <strong>${WORLDS[id].name}</strong>
-        <span class="small">${label}${id === topic ? ' · đang đi' : ''}</span>
-      </button>`).join('')}
-      <button type="button" class="btn btn-ghost btn-block" id="btn-close">← Quay lại</button>`;
-    container.querySelector('#btn-close').addEventListener('click', () => renderHomeView(container, ctx));
-    container.querySelectorAll('[data-topic]').forEach((el) => el.addEventListener('click', () => {
-      setTopic(activeChild.id, el.dataset.topic);
-      renderHomeView(container, ctx);
+  if (view !== topic) {
+    container.innerHTML = `${top}<h2 style="text-align:center">Con muốn khám phá đâu?</h2>
+      ${TOPICS.map(([id]) => {
+        const w = WORLDS[id];
+        const p = paths[id];
+        return `<button type="button" class="land ${id === topic ? 'open' : 'shut'}" data-world="${id}" style="background:${w.bg}">
+          <span class="land-art">${w.guide}</span>
+          <strong>${w.name}</strong>
+          <span class="land-prizes">${p.stages.map((s, i) => `<i class="${s.cleared ? 'won' : ''}">${w.prizes[i % 6]}</i>`).join('')}</span>
+          <span class="land-go">${id === topic ? '▶ Khám phá' : '🔒 Ba mẹ mở'}</span>
+        </button>`;
+      }).join('')}`;
+    container.querySelectorAll('[data-world]').forEach((el) => el.addEventListener('click', () => {
+      const id = el.dataset.world;
+      if (id !== topic) {
+        if (!window.confirm(`Ba mẹ mở ${WORLDS[id].name} (${names[id]}) cho con?`)) return;
+        setTopic(activeChild.id, id);
+      }
+      navigate(`#/home?world=${id}`);
     }));
-  });
+  } else {
+    const world = WORLDS[topic];
+    container.innerHTML = `${top}
+      <div class="trail" style="background:${world.bg}">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-lands">← Bản đồ</button>
+        <h2>${world.name}</h2>
+        <p>${world.guide} ${world.quest}</p>
+        <ol>${path.stages.map((s, i) => {
+          const state = s.cleared ? 'won' : i === path.current ? 'now' : 'later';
+          return `<li class="${state}">
+            <button type="button" class="station" data-stage="${i}">
+              <span class="station-art">${state === 'later' ? '🔒' : world.prizes[i % 6]}</span>
+              ${state === 'now' ? `<span class="hiker">${world.guide}</span>` : ''}
+            </button>
+            <div class="station-name">${escapeHtml(s.title)}</div>
+            ${state === 'now' ? `<div>${'⭐'.repeat(s.done)}${'☆'.repeat(Math.max(0, s.total - s.done))}</div><button type="button" class="btn btn-primary" data-stage="${i}" id="btn-learn">▶ Chơi</button>` : ''}
+          </li>`;
+        }).join('')}</ol>
+        <div class="chest">${path.mastered ? '🏆' : '🎁'}</div>
+      </div>`;
+    container.querySelector('#btn-lands').addEventListener('click', () => navigate('#/home'));
+    container.querySelectorAll('[data-stage]').forEach((el) => el.addEventListener('click', () => {
+      const i = Number(el.dataset.stage);
+      if (i > path.current && !path.stages[i].cleared) return ctx.showToast('Con qua chặng trước đã nhé!', 'warn');
+      navigate(playHash(i === path.current ? path.next : path.stages[i].play));
+    }));
+    container.querySelector('li.now')?.scrollIntoView({ block: 'center' });
+  }
 
   // Giữ nút để vào khu ba mẹ, tránh bé bấm nhầm.
   const gate = container.querySelector('#btn-parent');

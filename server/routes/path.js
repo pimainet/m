@@ -46,7 +46,7 @@ export function registerPathRoutes(router) {
     const done = items.filter(isDone).length;
     return res.json(200, {
       next, done, total: items.length, current,
-      stages: stages.map(({ list, ...s }) => s),
+      stages: stages.map(({ list, ...s }) => ({ ...s, play: list.find((i) => !isDone(i)) || list[0] })),
       mastered: items.length > 0 && found === -1,
     });
   });

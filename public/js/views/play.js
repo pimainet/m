@@ -274,7 +274,7 @@ export async function renderPlayView(container, ctx) {
       <div class="play-header">
         <button class="btn-icon" type="button" id="btn-back" aria-label="Quay lại">${UI_ICONS.back}</button>
         <div style="flex:1;text-align:center;font-weight:800">${escapeHtml(exercise.title)}</div>
-        <span style="width:40px"></span>
+        ${step === 'play' ? '<button type="button" class="btn-icon" id="btn-speak" aria-label="Đọc to câu hỏi">🔊</button>' : '<span style="width:40px"></span>'}
       </div>
     `;
 
@@ -296,7 +296,6 @@ export async function renderPlayView(container, ctx) {
           <div class="child-stage">
             ${active.variant ? `<div style="text-align:center;margin-bottom:8px"><span class="badge badge-reason">${escapeHtml(active.variant.label)}</span></div>` : ''}
             <h2 class="child-question">${escapeHtml(active.question)}</h2>
-            <div style="text-align:center"><button type="button" class="btn btn-secondary" id="btn-speak" aria-label="Đọc to câu hỏi" style="font-size:1.5rem">🔊</button></div>
             <div id="game-mount">${mounted.html}</div>
 
             ${
@@ -318,7 +317,8 @@ export async function renderPlayView(container, ctx) {
             <button type="button" class="btn btn-secondary btn-block" id="btn-help" aria-expanded="${helpOpen}">
               ${UI_ICONS.lightbulb} ${helpOpen ? 'Ẩn gợi ý' : 'Ba mẹ cần gợi ý?'}
             </button>
-            ${helpOpen ? `<div class="hint-box">
+            ${helpOpen ? `<div class="hint-box help-sheet">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-help-close" style="float:right">✕ Đóng</button>
               <p><strong>Nói với con:</strong> ${escapeHtml(hintText(availableHints[hintsShown - 1]) || 'Con thử kể xem con thấy gì?')}</p>
               ${hintsShown < availableHints.length ? '<button type="button" class="btn btn-ghost btn-sm" id="btn-hint">Con vẫn bí →</button>' : ''}
               <details><summary>Đáp án cho ba mẹ</summary><p>${escapeHtml(active.explanation || '')}</p></details>
@@ -344,6 +344,7 @@ export async function renderPlayView(container, ctx) {
         }
         render();
       });
+      container.querySelector('#btn-help-close')?.addEventListener('click', () => { helpOpen = false; render(); });
       container.querySelector('#btn-hint')?.addEventListener('click', () => {
         hintsShown++;
         syncProgressSoft();
@@ -436,7 +437,7 @@ export async function renderPlayView(container, ctx) {
         </div>
       </div>`;
     bindCommon(container);
-    container.querySelector('#btn-go-home').addEventListener('click', () => navigate('#/home'));
+    container.querySelector('#btn-go-home').addEventListener('click', () => navigate(`#/home?world=${competency.id}`));
     container.querySelector('#btn-next')?.addEventListener('click', () => {
       navigate(playHash(next));
     });
@@ -447,10 +448,9 @@ export async function renderPlayView(container, ctx) {
     if (backBtn) {
       backBtn.addEventListener('click', () => {
         if (step === 'guide' || step === 'done') {
-          navigate(`#/games?gt=${encodeURIComponent(exercise.gameTypeId)}`);
+          navigate(`#/home?world=${competency.id}`);
         } else if (step === 'play') {
-          step = 'guide';
-          render();
+          navigate(`#/home?world=${competency.id}`);
         } else if (step === 'explain') {
           step = 'play';
           render();
