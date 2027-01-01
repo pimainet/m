@@ -1,4 +1,5 @@
 import { freeExerciseIds } from '../plan.js';
+import { childLevel } from '../level.js';
 
 // Lộ trình một chuyên đề: từ dễ đến khó, mỗi bài kèm các biến thể để luyện kỹ.
 export function registerPathRoutes(router) {
@@ -6,7 +7,7 @@ export function registerPathRoutes(router) {
     if (!user) return res.json(401, { error: 'Vui lòng đăng nhập.' });
     const childId = query.get('childId');
     const topic = query.get('topic');
-    const child = await db.prepare(`SELECT id FROM children WHERE id = ? AND parent_id = ? AND archived = 0`).get(childId, user.id);
+    const child = await db.prepare(`SELECT id, age_group FROM children WHERE id = ? AND parent_id = ? AND archived = 0`).get(childId, user.id);
     if (!child) return res.json(404, { error: 'Không tìm thấy hồ sơ bé.' });
 
     let exercises = await db.prepare(
@@ -33,19 +34,32 @@ export function registerPathRoutes(router) {
     const last = lastRow && keyOf(lastRow.exercise_id, lastRow.variant_id);
 
     const isDone = (i) => solved.has(keyOf(i.exerciseId, i.variantId));
-    // Mỗi dạng bài là một chặng; tự làm được 80% thì mở chặng sau.
-    const stages = [...new Set(items.map((i) => i.type))].map((type) => {
-      const list = items.filter((i) => i.type === type);
-      const count = list.filter(isDone).length;
-      return { title: list[0].stage, done: count, total: list.length, cleared: count >= Math.ceil(list.length * 0.8), list };
-    });
-    const found = stages.findIndex((s) => !s.cleared);
+    // Trình độ của riêng bé: khởi đầu theo tuổi, rồi tự điều chỉnh theo cách bé làm.
+    const known = new Map(items.map((i) => [keyOf(i.exerciseId, i.variantId), i]));
+    const auto = childLevel(child.age_group, sessions.filter((s) => s.status === 'completed' && known.has(keyOf(s.exercise_id, s.variant_id))));
+    const chosen = Number(query.get('level'));
+    const level = [1, 2, 3].includes(chosen) ? chosen : auto;
+
+    // Mỗi chặng tối đa 5 bài của một dạng; tự làm được 80% là qua.
+    const stages = [];
+    for (const type of new Set(items.map((i) => i.type))) {
+      const all = items.filter((i) => i.type === type);
+      for (let at = 0; at < all.length; at += 5) {
+        const list = all.slice(at, at + 5);
+        const count = list.filter(isDone).length;
+        const won = count >= Math.ceil(list.length * 0.8);
+        // Chặng quá dễ so với bé thì được đi tắt (không tính là đã nhận báu vật).
+        const skipped = !won && list.every((i) => i.difficulty < level);
+        stages.push({ title: list[0].stage, done: count, total: list.length, cleared: won, skipped, list });
+      }
+    }
+    const found = stages.findIndex((s) => !s.cleared && !s.skipped);
     const current = found === -1 ? stages.length - 1 : found;
     const open = (stages[current]?.list || []).filter((i) => !isDone(i));
     const next = open.find((i) => keyOf(i.exerciseId, i.variantId) !== last) || open[0] || items[0] || null;
     const done = items.filter(isDone).length;
     return res.json(200, {
-      next, done, total: items.length, current,
+      next, done, total: items.length, current, level, auto,
       stages: stages.map(({ list, ...s }) => ({ ...s, play: list.find((i) => !isDone(i)) || list[0] })),
       mastered: items.length > 0 && found === -1,
     });

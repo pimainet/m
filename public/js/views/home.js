@@ -3,7 +3,7 @@ import { scene } from '../scene.js';
 import { celebrate } from '../celebrate.js';
 import { greeting, mascot, memories } from '../mascot.js';
 import { speak } from '../speak.js';
-import { getTopic, playHash, setTopic, TOPICS, WORLDS } from '../topic.js';
+import { getLevel, getTopic, pathUrl, playHash, setLevel, setTopic, TOPICS, WORLDS } from '../topic.js';
 import { api } from '../api.js';
 import { difficultyLabel, escapeHtml, renderAvatar, UI_ICONS } from '../icons.js';
 
@@ -38,7 +38,7 @@ export async function renderHomeView(container, ctx) {
   let paths;
   try {
     paths = Object.fromEntries(await Promise.all(TOPICS.map(async ([id]) =>
-      [id, await api(`/api/path?childId=${encodeURIComponent(activeChild.id)}&topic=${id}`)])));
+      [id, await api(pathUrl(activeChild.id, id))])));
   } catch (err) {
     container.innerHTML = `<div class="card empty-state"><p>${escapeHtml(err.message)}</p></div>`;
     return;
@@ -96,14 +96,13 @@ export async function renderHomeView(container, ctx) {
         <h2>${world.name}</h2>
         <p>${world.guide} ${world.quest}</p>
         <ol>${path.stages.map((s, i) => {
-          const state = s.cleared ? 'won' : i === path.current ? 'now' : 'later';
+          const state = s.cleared ? 'won' : i === path.current ? 'now' : s.skipped ? 'skipped' : 'later';
           return `<li class="${state}">
             <button type="button" class="station" data-stage="${i}">
               <span class="station-art">${state === 'later' ? '🔒' : world.prizes[i % 6]}</span>
-              ${state === 'now' ? `<span class="hiker">${mascot(cleared, 'happy', 64)}</span>` : ''}
             </button>
             <div class="station-name">${escapeHtml(s.title)}</div>
-            ${state === 'now' ? `<div>${'⭐'.repeat(s.done)}${'☆'.repeat(Math.max(0, s.total - s.done))}</div><button type="button" class="btn btn-primary" data-stage="${i}" id="btn-learn">▶ Chơi</button>` : ''}
+            ${state === 'now' ? `<div class="steps" aria-label="Đã đi ${s.done} trên ${s.total} bước">${Array.from({ length: s.total }, (_, n) => `<b class="${n < s.done ? 'walked' : ''}">${n < s.done ? '🐾' : ''}</b>`).join('')}<span style="left:${(Math.min(s.done, s.total - 1) + 0.5) * (100 / s.total)}%">🐕</span></div><button type="button" class="btn btn-primary" data-stage="${i}" id="btn-learn">▶ Chơi</button>` : ''}
           </li>`;
         }).join('')}</ol>
         <p class="small">Bắp: “Qua trạm này, biết đâu tớ nhớ thêm được gì đó!”</p>
@@ -112,7 +111,7 @@ export async function renderHomeView(container, ctx) {
     container.querySelector('#btn-lands').addEventListener('click', () => navigate('#/home'));
     container.querySelectorAll('[data-stage]').forEach((el) => el.addEventListener('click', () => {
       const i = Number(el.dataset.stage);
-      if (i > path.current && !path.stages[i].cleared) return ctx.showToast('Con qua chặng trước đã nhé!', 'warn');
+      if (i > path.current && !path.stages[i].cleared && !path.stages[i].skipped) return ctx.showToast('Con qua chặng trước đã nhé!', 'warn');
       navigate(playHash(i === path.current ? path.next : path.stages[i].play));
     }));
     container.querySelector('li.now')?.scrollIntoView({ block: 'center' });
@@ -142,6 +141,9 @@ export async function renderHomeView(container, ctx) {
       <div class="child-switcher">${children.map((ch) => `<button type="button" class="child-pill ${ch.id === activeChild.id ? 'active' : ''}" data-child="${escapeHtml(ch.id)}">${escapeHtml(ch.nickname)}</button>`).join('')}</div>
       <div class="card stack">
         <p>${escapeHtml(activeChild.nickname)} đã tự làm ${path.done}/${path.total} bài ${names[topic]}.</p>
+        <label class="small">Mức độ <select id="sel-level">
+          ${['Tự động', 'Dễ', 'Vừa', 'Khó'].map((l, i) => `<option value="${i}" ${getLevel(activeChild.id) === i ? 'selected' : ''}>${l}${i === 0 ? ` (đang là mức ${path.auto})` : ''}</option>`).join('')}
+        </select></label>
         ${TOPICS.map(([id, name]) => `<button type="button" class="btn ${id === topic ? 'btn-primary' : 'btn-secondary'} btn-block" data-topic="${id}">${id === topic ? '✓ ' : ''}${name}</button>`).join('')}
       </div>
       <div class="card stack">
@@ -156,6 +158,7 @@ export async function renderHomeView(container, ctx) {
       </div>
       <button type="button" class="btn btn-primary btn-block" id="btn-back-kid">Đưa máy cho con</button>`;
     container.querySelectorAll('[data-child]').forEach((el) => el.addEventListener('click', () => selectChild(el.dataset.child)));
+    container.querySelector('#sel-level').addEventListener('change', (ev) => { setLevel(activeChild.id, ev.target.value); document.body.classList.add('kid'); renderHomeView(container, ctx); });
     container.querySelector('#btn-mute').addEventListener('click', () => { toggleMute(); parentArea(); });
     container.querySelector('#btn-back-kid').addEventListener('click', () => { document.body.classList.add('kid'); renderHomeView(container, ctx); });
     container.querySelectorAll('[data-topic]').forEach((el) => el.addEventListener('click', () => {

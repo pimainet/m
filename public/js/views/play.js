@@ -1,7 +1,7 @@
 import { api, enqueuePendingPatch } from '../api.js';
 import { mountGameEngine } from '../engines/index.js';
 import { celebrate } from '../celebrate.js';
-import { playHash } from '../topic.js';
+import { pathUrl, playHash } from '../topic.js';
 import { play } from '../sound.js';
 import { speak } from '../speak.js';
 import { mascot } from '../mascot.js';
@@ -204,7 +204,7 @@ export async function renderPlayView(container, ctx) {
       savedResult = { offline: false };
       clearDraft(draftKey);
       try {
-        pathInfo = await api(`/api/path?childId=${encodeURIComponent(activeChild.id)}&topic=${competency.id}`);
+        pathInfo = await api(pathUrl(activeChild.id, competency.id));
       } catch {
         pathInfo = null;
       }

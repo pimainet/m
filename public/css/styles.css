@@ -1142,3 +1142,8 @@ a.btn { text-decoration: none; }
 .dog { display: inline-block; position: relative; line-height: 0; }
 .dog img { max-width: 100%; height: auto; }
 .dog small { position: absolute; right: -4px; top: 0; font-size: 1.3rem; line-height: 1.2; }
+.steps { position: relative; display: flex; width: 190px; margin-top: 30px; }
+.steps b { flex: 1; height: 30px; margin: 0 2px; border-radius: 10px; background: #fff; font-size: .9rem; display: grid; place-items: center; }
+.steps b.walked { background: #FFF4DC; }
+.steps span { position: absolute; top: -30px; font-size: 1.8rem; translate: -50% 0; scale: -1 1; transition: left .8s; }
+.skipped .station { opacity: .7; border-style: dashed; }

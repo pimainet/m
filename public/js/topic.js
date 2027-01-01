@@ -22,3 +22,13 @@ export const WORLDS = {
   classification: { name: 'Vườn Kho Báu', guide: '🐰', bg: '#FFF0D9', quest: 'Gió làm đồ đạc bay lung tung. Xếp lại để khu vườn nở hoa!', prizes: ['🌷', '🌻', '🍓', '🌵', '🍄', '🌳'] },
   reasoning: { name: 'Đảo Bí Ẩn', guide: '🦊', bg: '#E2EEFB', quest: 'Trên đảo có rương báu bị khóa. Lần theo manh mối để mở!', prizes: ['🗝️', '🧭', '🔭', '🗺️', '💎', '👑'] },
 };
+
+// Ba mẹ có thể ép mức; 0 là để ứng dụng tự chọn.
+export function getLevel(childId) {
+  try { return Number(localStorage.getItem(`mtd_level_${childId}`)) || 0; } catch { return 0; }
+}
+export function setLevel(childId, level) {
+  try { localStorage.setItem(`mtd_level_${childId}`, level); } catch { /* bỏ qua */ }
+}
+export const pathUrl = (childId, topic) =>
+  `/api/path?childId=${encodeURIComponent(childId)}&topic=${topic}&level=${getLevel(childId)}`;

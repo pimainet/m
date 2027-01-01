@@ -54,7 +54,7 @@ function mascotSvg(cleared = 0, mood = 'happy', size = 120) {
   </svg>`;
 }
 
-// Mỗi trạm qua được, Bắp nhớ lại một mảnh chuyện. Câu sau còn bỏ ngỏ.
+// Mỗi chặng 5 bài qua được, Bắp nhớ lại một mảnh chuyện. Câu sau còn bỏ ngỏ.
 const MEMORIES = [
   'Gâu! Tớ nhớ rồi: tớ chạy theo một con bướm nên bị lạc!',
   'Nhà tớ có một ai đó hay huýt sáo gọi tớ. Ai nhỉ?',
