@@ -3,6 +3,7 @@ import { mountGameEngine } from '../engines/index.js';
 import { celebrate } from '../celebrate.js';
 import { playHash } from '../topic.js';
 import { speak } from '../speak.js';
+import { mascotSvg } from '../mascot.js';
 import { resolveContent } from '../variant.js';
 import { difficultyLabel, escapeHtml, UI_ICONS } from '../icons.js';
 
@@ -121,6 +122,11 @@ export async function renderPlayView(container, ctx) {
   };
 
   const getActiveContent = () => resolveContent(exercise, gameType.engine, selectedVariantId);
+
+  // Số trạm đã qua, lưu từ màn hành trình, để Bắp giữ đúng dáng đã lớn.
+  const grown = () => {
+    try { return JSON.parse(localStorage.getItem(`mtd_dau_${activeChild.id}`))?.cleared || 0; } catch { return 0; }
+  };
 
   const hintText = (h) => (typeof h === 'string' ? h : h?.text);
 
@@ -390,7 +396,8 @@ export async function renderPlayView(container, ctx) {
         <div class="play-shell">
           ${header}
           <div class="card" style="text-align:center">
-            <div style="font-size:4rem">${solved ? '🌟' : '🌱'}</div>
+            <div>${mascotSvg(grown(), solved ? 'cheer' : 'happy', 130)}</div>
+            <p>${solved ? 'Bắp: “Hay quá! Cậu chỉ cho tớ cách làm với.”' : 'Bắp: “Khó thật đấy. Lần sau mình thử lại nhé!”'}</p>
             <h2>${solved ? `${escapeHtml(activeChild.nickname)} làm được rồi!` : 'Cố gắng tốt lắm!'}</h2>
             <p>Hỏi con: <strong>${escapeHtml(getActiveContent().whyPrompt || 'Vì sao con chọn vậy?')}</strong></p>
             <p class="small muted">Chạm để sang bài tiếp:</p>
@@ -401,7 +408,7 @@ export async function renderPlayView(container, ctx) {
           </div>
         </div>`;
       bindCommon(container);
-      if (solved) celebrate(`Giỏi quá, ${activeChild.nickname}!`);
+      if (solved) celebrate(`Giỏi quá, ${activeChild.nickname}!`, grown());
       container.querySelectorAll('[data-help]').forEach((btn) => btn.addEventListener('click', async () => {
         container.querySelectorAll('[data-help]').forEach((x) => { x.disabled = true; });
         obs.supportLevel = btn.dataset.help;

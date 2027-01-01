@@ -1082,3 +1082,60 @@ body.kid #bottom-nav { display: none; }
 .chest { font-size: 4rem; }
 .help-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; max-height: 55vh; overflow: auto; margin: 0 auto; max-width: 560px; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px #0004; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 a.btn { text-decoration: none; }
+.friend { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+.friend button { border: 0; background: none; padding: 0; cursor: pointer; flex: none; animation: breathe 3s ease-in-out infinite; }
+.friend button.hop { animation: hop .6s; }
+.bubble { flex: 1; padding: 12px 14px; border-radius: 20px 20px 20px 4px; background: #fff; color: #24302B; border: 2px solid #C8E66B; font-weight: 700; }
+@keyframes breathe { 50% { transform: translateY(-4px); } }
+@keyframes hop { 40% { transform: translateY(-22px) rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .friend button { animation: none; } }
+.pup { overflow: visible; }
+.pup [class^="pup-"] { transform-box: view-box; }
+.pup-tail { transform-origin: 142px 170px; animation: wag .45s ease-in-out infinite alternate; }
+.pup-head { transform-origin: 100px 130px; animation: tilt 5s ease-in-out infinite; }
+.pup-ear { transform-origin: 58px 48px; animation: ear 3.7s infinite; }
+.pup-ear.right { transform-origin: 142px 48px; animation-delay: .15s; }
+.pup-eyes { transform-origin: 100px 80px; animation: blink 4s infinite; }
+.pup-tongue { transform-origin: 100px 121px; animation: pant 1.1s ease-in-out infinite; }
+@keyframes wag { from { transform: rotate(-12deg); } to { transform: rotate(16deg); } }
+@keyframes tilt { 0%, 55%, 100% { transform: rotate(0); } 65%, 85% { transform: rotate(-8deg); } }
+@keyframes ear { 0%, 88%, 100% { transform: rotate(0); } 94% { transform: rotate(9deg); } }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+@keyframes pant { 50% { transform: scaleY(.72); } }
+@media (prefers-reduced-motion: reduce) { .pup * { animation: none !important; } }
+/* Bắp ăn mừng: nhún lấy đà, bật cao, xoay người, vẫy hai chân. */
+.party-pup { animation: pupdance 1s ease-in-out infinite; transform-origin: 50% 95%; }
+.party-pup .pup-tail { animation-duration: .18s; }
+.pup-wave { transform-box: view-box; transform-origin: 62px 150px; animation: wave .25s ease-in-out infinite alternate; }
+@keyframes pupdance {
+  0%, 100% { transform: translateY(0) scale(1.08, .9); }
+  30% { transform: translateY(-28px) rotate(-10deg) scale(.95, 1.08); }
+  50% { transform: translateY(0) scale(1.08, .9); }
+  80% { transform: translateY(-28px) rotate(10deg) scale(.95, 1.08); }
+}
+@keyframes wave { to { transform: rotate(28deg); } }
+@media (prefers-reduced-motion: reduce) { .party-pup, .pup-wave { animation: none !important; } }
+
+/* Thế giới sống */
+.land, .trail { position: relative; overflow: hidden; isolation: isolate; }
+.land { background-image: linear-gradient(#9fd8ff 0%, #e8f7ff 55%, transparent 100%) !important; }
+.trail { background-image: linear-gradient(#9fd8ff 0, #e8f7ff 260px, transparent 520px) !important; }
+.scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.scene i { position: absolute; font-style: normal; font-size: 1.7rem; line-height: 1; }
+.scene .sun { top: 10px; right: 14px; font-size: 2.6rem; animation: spin 20s linear infinite; }
+.scene .cloud { left: -60px; font-size: 2.8rem; opacity: .85; animation: drift linear infinite; }
+.scene .fly { animation: flutter ease-in-out infinite alternate; }
+.scene .plant { font-size: 2.4rem; transform-origin: 50% 100%; animation: sway 3s ease-in-out infinite alternate; }
+.scene .hill { position: absolute; left: -15%; right: -15%; bottom: -46px; height: 100px; border-radius: 50%; background: #8fd07a; }
+.trail h2, .trail p, .station-name { text-shadow: 0 1px 3px #fff, 0 0 8px #fff; }
+.land > strong, .land-go { background: #ffffffd9; padding: 2px 14px; border-radius: 99px; }
+.land:not(.shut) .land-art { animation: breathe 2.6s ease-in-out infinite; }
+.station-art { display: inline-block; }
+.won .station-art, .now .station-art { animation: breathe 2s ease-in-out infinite; }
+.now .station { animation: glow 1.6s ease-in-out infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes drift { to { translate: 520px 0; } }
+@keyframes flutter { from { translate: -14px 6px; rotate: -10deg; } to { translate: 22px -16px; rotate: 12deg; } }
+@keyframes sway { from { rotate: -6deg; } to { rotate: 6deg; } }
+@keyframes glow { 50% { box-shadow: 0 7px 0 #0003, 0 0 0 12px #ffe27a99; } }
+@media (prefers-reduced-motion: reduce) { .scene i, .land-art, .station-art, .station { animation: none !important; } }

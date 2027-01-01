@@ -1,3 +1,7 @@
+import { scene } from '../scene.js';
+import { celebrate } from '../celebrate.js';
+import { greeting, mascotSvg, memories } from '../mascot.js';
+import { speak } from '../speak.js';
 import { getTopic, playHash, setTopic, TOPICS, WORLDS } from '../topic.js';
 import { api } from '../api.js';
 import { difficultyLabel, escapeHtml, renderAvatar, UI_ICONS } from '../icons.js';
@@ -45,12 +49,29 @@ export async function renderHomeView(container, ctx) {
       <button type="button" class="btn btn-secondary btn-sm" id="btn-parent">👤 Ba mẹ (giữ)</button>
     </div>`;
 
+  // Bắp chào theo lần gặp trước; lớn lên theo tổng số trạm đã qua.
+  const cleared = TOPICS.reduce((n, [id]) => n + paths[id].stages.filter((s) => s.cleared).length, 0);
+  const seenKey = `mtd_dau_${activeChild.id}`;
+  const today = new Date().toDateString();
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem(seenKey)); } catch { /* lần đầu */ }
+  const says = greeting(activeChild.nickname, cleared, last, today);
+  try { localStorage.setItem(seenKey, JSON.stringify({ day: today, cleared })); } catch { /* bỏ qua */ }
+  if (last && cleared > last.cleared) celebrate('Bắp nhớ ra thêm chuyện!', cleared);
+  const diary = memories(cleared);
+  const friend = `<div class="friend">
+      <button type="button" id="btn-dau" aria-label="Nghe Bắp nói">${mascotSvg(cleared, 'happy', 110)}</button>
+      <div class="bubble" aria-live="polite">${escapeHtml(says)}</div>
+    </div>
+    ${diary.length ? `<details class="card"><summary>📖 Chuyện Bắp đã nhớ (${diary.length})</summary>${diary.map((m) => `<p>${escapeHtml(m)}</p>`).join('')}</details>` : ''}`;
+
   if (view !== topic) {
-    container.innerHTML = `${top}<h2 style="text-align:center">Con muốn khám phá đâu?</h2>
+    container.innerHTML = `${top}${friend}<h2 style="text-align:center">Mình đi tìm nhà ở đâu?</h2>
       ${TOPICS.map(([id]) => {
         const w = WORLDS[id];
         const p = paths[id];
         return `<button type="button" class="land ${id === topic ? 'open' : 'shut'}" data-world="${id}" style="background:${w.bg}">
+          ${scene(id)}
           <span class="land-art">${w.guide}</span>
           <strong>${w.name}</strong>
           <span class="land-prizes">${p.stages.map((s, i) => `<i class="${s.cleared ? 'won' : ''}">${w.prizes[i % 6]}</i>`).join('')}</span>
@@ -69,6 +90,7 @@ export async function renderHomeView(container, ctx) {
     const world = WORLDS[topic];
     container.innerHTML = `${top}
       <div class="trail" style="background:${world.bg}">
+        ${scene(topic, true)}
         <button type="button" class="btn btn-secondary btn-sm" id="btn-lands">← Bản đồ</button>
         <h2>${world.name}</h2>
         <p>${world.guide} ${world.quest}</p>
@@ -77,12 +99,13 @@ export async function renderHomeView(container, ctx) {
           return `<li class="${state}">
             <button type="button" class="station" data-stage="${i}">
               <span class="station-art">${state === 'later' ? '🔒' : world.prizes[i % 6]}</span>
-              ${state === 'now' ? `<span class="hiker">${world.guide}</span>` : ''}
+              ${state === 'now' ? `<span class="hiker">${mascotSvg(cleared, 'happy', 64)}</span>` : ''}
             </button>
             <div class="station-name">${escapeHtml(s.title)}</div>
             ${state === 'now' ? `<div>${'⭐'.repeat(s.done)}${'☆'.repeat(Math.max(0, s.total - s.done))}</div><button type="button" class="btn btn-primary" data-stage="${i}" id="btn-learn">▶ Chơi</button>` : ''}
           </li>`;
         }).join('')}</ol>
+        <p class="small">Bắp: “Qua trạm này, biết đâu tớ nhớ thêm được gì đó!”</p>
         <div class="chest">${path.mastered ? '🏆' : '🎁'}</div>
       </div>`;
     container.querySelector('#btn-lands').addEventListener('click', () => navigate('#/home'));
@@ -93,6 +116,13 @@ export async function renderHomeView(container, ctx) {
     }));
     container.querySelector('li.now')?.scrollIntoView({ block: 'center' });
   }
+
+  container.querySelector('#btn-dau')?.addEventListener('click', (ev) => {
+    ev.currentTarget.classList.remove('hop');
+    void ev.currentTarget.offsetWidth;
+    ev.currentTarget.classList.add('hop');
+    speak(says, (msg) => ctx.showToast(msg, 'warn'));
+  });
 
   // Giữ nút để vào khu ba mẹ, tránh bé bấm nhầm.
   const gate = container.querySelector('#btn-parent');
