@@ -23,7 +23,7 @@ export function renderPractice(el, ctx, back) {
       <label class="small">Mức <select id="level">${LEVELS.map((l, i) => `<option value="${i}" ${i === state.level ? 'selected' : ''} ${i && !ctx.user.premium ? 'disabled' : ''}>${i && !ctx.user.premium ? '🔒 ' : ''}${i + 1}. ${l}</option>`).join('')}</select></label>
       ${tip ? `<p class="hint-box">${tip}</p>` : ''}
       <p>${e(p.story)}</p>
-      <p style="font-size:2rem;text-align:center">${p.seq.map(e).join(p.level === 3 ? ' → ' : ' ')} <strong>${p.level === 3 ? '→ ' : ''}?</strong></p>
+      <p style="font-size:min(2rem, ${p.level === 3 ? 6 : (56 / (p.seq.length + 1)).toFixed(1)}vw);white-space:nowrap;text-align:center">${p.seq.map(e).join(p.level === 3 ? ' → ' : ' ')} <strong>${p.level === 3 ? '→ ' : ''}?</strong></p>
       <p><strong>Hỏi con:</strong> ${e(p.questions[2])}</p>
       <details><summary>Con bí?</summary><p>${e(p.questions[0])}</p><p>${e(p.questions[1])}</p></details>
       <details><summary>Đáp án cho ba mẹ</summary><p>${e(p.answer)}</p></details>

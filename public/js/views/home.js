@@ -35,32 +35,61 @@ export async function renderHomeView(container, ctx) {
     return;
   }
   const names = Object.fromEntries(TOPICS);
-  const suggestion = TOPICS[(TOPICS.findIndex(([id]) => id === topic) + 1) % TOPICS.length];
+  // Mỗi chặng 10 bài: đã làm là sao, bài hiện tại là nút chơi, cuối chặng là quà.
+  const inStage = path.done % 10;
+  const stage = Math.floor(path.done / 10) + 1;
+  const shift = [0, 45, 65, 45, 0, -45, -65, -45];
+  const nodes = Array.from({ length: 10 }, (_, i) => {
+    const x = `style="transform:translateX(${shift[i % 8]}px)"`;
+    if (i === inStage && path.next) return `<button type="button" class="node now" id="btn-learn" ${x} aria-label="Chơi bài tiếp theo">▶</button>`;
+    return `<span class="node ${i < inStage ? 'done' : ''}" ${x}>${i < inStage ? '⭐' : i === 9 ? '🎁' : ''}</span>`;
+  }).join('');
 
   container.innerHTML = `
-    <div class="child-switcher">
-      ${children.map((ch) => `<button type="button" class="child-pill ${ch.id === activeChild.id ? 'active' : ''}" data-child="${escapeHtml(ch.id)}">${escapeHtml(ch.nickname)}</button>`).join('')}
+    <div class="kid-top">
+      <strong>${escapeHtml(activeChild.nickname)} · ⭐ ${path.done}</strong>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-parent">👤 Ba mẹ (giữ)</button>
     </div>
-    <div class="card" style="text-align:center">
-      <div class="tiny muted">${escapeHtml(activeChild.nickname)} đang học</div>
-      <h2 style="font-size:1.6rem">${names[topic]}</h2>
-      <progress value="${path.done}" max="${path.total || 1}" style="width:100%;height:14px"></progress>
-      <p class="small">Đã tự làm ${path.done}/${path.total} bài</p>
-      ${path.next ? '<button type="button" class="btn btn-primary btn-block" id="btn-learn" style="font-size:1.25rem">Học tiếp ▶</button>' : '<p>Chưa có bài.</p>'}
-    </div>
-    ${path.mastered ? `<div class="card" style="text-align:center">
-      <p>🏆 <strong>${escapeHtml(activeChild.nickname)} rất giỏi chuyên đề này!</strong></p>
-      <button type="button" class="btn btn-secondary btn-block" data-topic="${suggestion[0]}">Chuyển sang ${suggestion[1]}</button>
-    </div>` : ''}
-    <details class="card">
-      <summary>Ba mẹ đổi chuyên đề</summary>
-      <div class="stack">${TOPICS.map(([id, name]) => `<button type="button" class="btn btn-secondary btn-block" data-topic="${id}" ${id === topic ? 'disabled' : ''}>${name}</button>`).join('')}</div>
-    </details>`;
+    <h2 style="text-align:center">${names[topic]} · Chặng ${stage}</h2>
+    <div class="kid-path">${nodes}</div>
+    ${path.mastered ? `<p style="text-align:center">🏆 ${escapeHtml(activeChild.nickname)} giỏi lắm! Ba mẹ vào mục Ba mẹ để mở chuyên đề mới.</p>` : ''}`;
 
   container.querySelector('#btn-learn')?.addEventListener('click', () => navigate(playHash(path.next)));
-  container.querySelectorAll('[data-child]').forEach((el) => el.addEventListener('click', () => selectChild(el.dataset.child)));
-  container.querySelectorAll('[data-topic]').forEach((el) => el.addEventListener('click', () => {
-    setTopic(activeChild.id, el.dataset.topic);
-    renderHomeView(container, ctx);
-  }));
+
+  // Giữ nút để vào khu ba mẹ, tránh bé bấm nhầm.
+  const gate = container.querySelector('#btn-parent');
+  let timer;
+  const open = () => parentArea();
+  gate.addEventListener('pointerdown', () => { timer = setTimeout(open, 1200); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => gate.addEventListener(ev, () => clearTimeout(timer)));
+  gate.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  gate.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') open(); });
+
+  function parentArea() {
+    document.body.classList.remove('kid');
+    const link = (hash, label) => `<a class="btn btn-secondary btn-block" href="${hash}">${label}</a>`;
+    container.innerHTML = `
+      <h2>Khu vực ba mẹ</h2>
+      <div class="child-switcher">${children.map((ch) => `<button type="button" class="child-pill ${ch.id === activeChild.id ? 'active' : ''}" data-child="${escapeHtml(ch.id)}">${escapeHtml(ch.nickname)}</button>`).join('')}</div>
+      <div class="card stack">
+        <p>${escapeHtml(activeChild.nickname)} đã tự làm ${path.done}/${path.total} bài ${names[topic]}.</p>
+        ${TOPICS.map(([id, name]) => `<button type="button" class="btn ${id === topic ? 'btn-primary' : 'btn-secondary'} btn-block" data-topic="${id}">${id === topic ? '✓ ' : ''}${name}</button>`).join('')}
+      </div>
+      <div class="card stack">
+        ${link('#/history', 'Lịch sử học')}
+        ${link('#/guide', 'Chơi cùng con bằng đồ thật')}
+        ${link('#/games', 'Chọn bài khác')}
+        ${link('#/children', 'Hồ sơ bé và tài khoản')}
+        ${ctx.user.role === 'admin' ? link('#/admin', 'Quản trị') : ''}
+        <p class="small muted">${ctx.user.premium ? 'Bạn đang dùng Gói gia đình.' : 'Bạn đang dùng gói miễn phí.'}</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-block" id="btn-back-kid">Đưa máy cho con</button>`;
+    container.querySelectorAll('[data-child]').forEach((el) => el.addEventListener('click', () => selectChild(el.dataset.child)));
+    container.querySelector('#btn-back-kid').addEventListener('click', () => { document.body.classList.add('kid'); renderHomeView(container, ctx); });
+    container.querySelectorAll('[data-topic]').forEach((el) => el.addEventListener('click', () => {
+      setTopic(activeChild.id, el.dataset.topic);
+      document.body.classList.add('kid');
+      renderHomeView(container, ctx);
+    }));
+  }
 }

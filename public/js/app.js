@@ -116,8 +116,6 @@ function renderBottomNav(activeRoute) {
   }
   const items = [
     { key: 'home', hash: '#/home', label: 'Trang chủ', icon: UI_ICONS.home },
-    { key: 'guide', hash: '#/guide', label: 'Dẫn dắt', icon: UI_ICONS.lightbulb },
-    { key: 'games', hash: '#/games', label: 'Trò chơi', icon: UI_ICONS.games },
     { key: 'history', hash: '#/history', label: 'Lịch sử', icon: UI_ICONS.history },
     { key: 'children', hash: '#/children', label: 'Hồ sơ', icon: UI_ICONS.profile },
   ];
@@ -157,6 +155,9 @@ function parseHash() {
 
 async function route() {
   const { routeName, query } = parseHash();
+  // Màn của bé (đường học và bài chơi) không có thanh menu.
+  document.body.classList.toggle('kid', Boolean(state.user && state.children.length) && ['', 'home', 'play'].includes(routeName || ''));
+  window.speechSynthesis?.cancel();
   document.getElementById('sub-card')?.remove();
   updateOfflineUi();
 

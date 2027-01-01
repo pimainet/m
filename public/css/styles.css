@@ -1031,3 +1031,28 @@ a { color: var(--pattern); }
 @keyframes fall { to { transform: translateY(105vh) rotate(360deg); } }
 @keyframes pop { from { transform: scale(0); } }
 @media (prefers-reduced-motion: reduce) { #party i { display: none; } #party div { animation: none; } }
+
+/* Dãy quy luật luôn nằm trên một hàng để bé thấy được nhịp lặp. */
+.seq-strip { flex-wrap: nowrap; gap: 3px; padding: 10px 4px; }
+.seq-strip > * { flex: 1 1 0; min-width: 0; max-width: 72px; min-height: 64px; padding: 6px 1px; overflow: hidden; }
+.seq-strip svg { max-width: 100%; height: auto; }
+/* Dãy dài: chỉ để hình, chữ vẫn đọc được bằng trình đọc màn hình. */
+.seq-strip:has(> :nth-child(6)) .token-tile > span:not([aria-hidden]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.seq-strip:has(> :nth-child(6)) .token-tile { position: relative; }
+.seq-strip:has(> :nth-child(6)) svg[width="26"] { width: 48%; }
+.seq-strip:has(> :nth-child(6)) svg[width="36"] { width: 74%; }
+.seq-strip:has(> :nth-child(6)) svg:is([width="46"], [width="56"]) { width: 100%; }
+/* Hình dạng emoji trong dãy dài: co theo màn hình, vẫn giữ to nhỏ khác nhau. */
+.seq-strip:has(> :nth-child(6)) .token-tile > span[style*="26px"] { font-size: min(3.8vw, 20px) !important; }
+.seq-strip:has(> :nth-child(6)) .token-tile > span[style*="36px"] { font-size: min(5.6vw, 30px) !important; }
+.seq-strip:has(> :nth-child(6)) .token-tile > :is(span[style*="46px"], span[style*="56px"]) { font-size: min(7vw, 38px) !important; }
+
+body.kid #bottom-nav { display: none; }
+.kid-top { display: flex; justify-content: space-between; align-items: center; font-size: 1.15rem; }
+#btn-parent { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.kid-path { display: grid; justify-items: center; gap: 12px; padding: 8px 0 24px; }
+.node { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 1.8rem; background: var(--surface-soft); border: 3px solid #E2DACB; }
+.node.done { background: #FFF4DC; border-color: #E7BC63; }
+.node.now { width: 92px; height: 92px; font-size: 2.6rem; color: #fff; background: #2B8A6E; border-color: #fff; box-shadow: 0 0 0 5px #2B8A6E66; cursor: pointer; animation: beat 1.4s ease-in-out infinite; }
+@keyframes beat { 50% { scale: 1.08; } }
+@media (prefers-reduced-motion: reduce) { .node.now { animation: none; } }

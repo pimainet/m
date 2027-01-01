@@ -2,6 +2,7 @@ import { api, enqueuePendingPatch } from '../api.js';
 import { mountGameEngine } from '../engines/index.js';
 import { celebrate } from '../celebrate.js';
 import { playHash } from '../topic.js';
+import { speak } from '../speak.js';
 import { resolveContent } from '../variant.js';
 import { difficultyLabel, escapeHtml, UI_ICONS } from '../icons.js';
 
@@ -56,7 +57,8 @@ export async function renderPlayView(container, ctx) {
   // Create or resume session on server
   let sessionId = resumeSessionId || saved?.sessionId || null;
   let startedAtMs = saved?.startedAtMs || Date.now();
-  let step = saved?.step || 'guide'; // guide | play | explain | observe | done
+  let step = saved?.step && saved.step !== 'guide' ? saved.step : 'play';
+  let helpOpen = false; // guide | play | explain | observe | done
   let selectedVariantId = initialVariantId || saved?.selectedVariantId || '';
   let gameState = saved?.gameState || {};
   let hintsShown = saved?.hintsShown || 0;
@@ -119,6 +121,8 @@ export async function renderPlayView(container, ctx) {
   };
 
   const getActiveContent = () => resolveContent(exercise, gameType.engine, selectedVariantId);
+
+  const hintText = (h) => (typeof h === 'string' ? h : h?.text);
 
   const persistDraft = () => {
     saveDraft(draftKey, {
@@ -269,60 +273,10 @@ export async function renderPlayView(container, ctx) {
     const header = `
       <div class="play-header">
         <button class="btn-icon" type="button" id="btn-back" aria-label="Quay lại">${UI_ICONS.back}</button>
-        <div style="flex:1;min-width:0;text-align:center">
-          <div class="tiny muted" style="font-weight:700">${escapeHtml(gameType?.title || '')} • ${escapeHtml(exercise.id)}</div>
-          <div style="font-weight:800;font-size:0.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(exercise.title)}</div>
-        </div>
-        ${step !== 'done' ? `<button class="btn btn-ghost btn-sm" type="button" id="btn-early-exit" style="font-size:0.8rem">Nghỉ</button>` : `<span style="width:40px"></span>`}
+        <div style="flex:1;text-align:center;font-weight:800">${escapeHtml(exercise.title)}</div>
+        <span style="width:40px"></span>
       </div>
-      ${renderStepDots()}
     `;
-
-    // STEP 1: PARENT GUIDE
-    if (step === 'guide') {
-      const variants = exercise.variants || [];
-      const g = exercise.parentGuide || {};
-      container.innerHTML = `
-        <div class="play-shell">
-          ${header}
-          <div class="card" style="text-align:center">
-            <h2>${escapeHtml(exercise.title)}</h2>
-            <button class="btn btn-primary btn-block" type="button" id="btn-start-play" style="font-size:1.2rem">
-              ${UI_ICONS.play} ${escapeHtml(activeChild.nickname)} chơi thôi!
-            </button>
-            <details style="text-align:left;margin-top:12px">
-              <summary>Mẹo cho ba mẹ (không bắt buộc đọc)</summary>
-              <p class="small">${escapeHtml(g.setup || '')}</p>
-              <p class="small muted">${escapeHtml(g.householdTip || exercise.householdActivity || '')}</p>
-              ${variants.length ? `<div class="choice-pills">
-                <button type="button" class="choice-pill ${!selectedVariantId ? 'active' : ''}" data-var="">Bài gốc</button>
-                ${variants.map((v) => `<button type="button" class="choice-pill ${selectedVariantId === v.id ? 'active' : ''}" data-var="${escapeHtml(v.id)}">${escapeHtml(v.label)}</button>`).join('')}
-              </div>` : ''}
-            </details>
-          </div>
-        </div>
-      `;
-
-      bindCommon(container);
-      container.querySelectorAll('[data-var]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          selectedVariantId = btn.dataset.var;
-          gameState = {};
-          lastEval = null;
-          hintsShown = 0;
-          rephraseShown = false;
-          render();
-        });
-      });
-      container.querySelector('#btn-start-play').addEventListener('click', async () => {
-        await ensureSession();
-        step = 'play';
-        startedAtMs = Date.now();
-        syncProgressSoft();
-        render();
-      });
-      return;
-    }
 
     // STEP 2: CHILD PLAY ZONE
     if (step === 'play') {
@@ -342,19 +296,8 @@ export async function renderPlayView(container, ctx) {
           <div class="child-stage">
             ${active.variant ? `<div style="text-align:center;margin-bottom:8px"><span class="badge badge-reason">${escapeHtml(active.variant.label)}</span></div>` : ''}
             <h2 class="child-question">${escapeHtml(active.question)}</h2>
+            <div style="text-align:center"><button type="button" class="btn btn-secondary" id="btn-speak" aria-label="Đọc to câu hỏi" style="font-size:1.5rem">🔊</button></div>
             <div id="game-mount">${mounted.html}</div>
-
-            ${
-              rephraseShown && active.rephrasePrompt
-                ? `<div class="hint-box" style="background:#EEF4FD;border-color:#C8DBF6"><strong style="color:var(--reason)">Nói cách khác cho dễ hiểu:</strong> ${escapeHtml(active.rephrasePrompt)}</div>`
-                : ''
-            }
-
-            ${shownHints
-              .map(
-                (h, i) => `<div class="hint-box"><strong>Gợi ý ${i + 1}:</strong> ${escapeHtml(typeof h === 'string' ? h : h.text)}</div>`
-              )
-              .join('')}
 
             ${
               lastEval
@@ -372,14 +315,14 @@ export async function renderPlayView(container, ctx) {
                 ? 'Xong rồi! 🎉'
                 : 'Kiểm tra câu trả lời'}
             </button>
-            <div class="grid-2">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-hint" ${hintsShown >= availableHints.length ? 'disabled' : ''}>
-                ${UI_ICONS.lightbulb} ${hintsShown === 0 ? 'Gợi ý nhẹ' : hintsShown >= availableHints.length ? 'Đã mở hết gợi ý' : `Thêm gợi ý (${hintsShown}/${availableHints.length})`}
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-rephrase" ${active.rephrasePrompt ? '' : 'hidden'}>
-                Diễn đạt lại câu hỏi
-              </button>
-            </div>
+            <button type="button" class="btn btn-secondary btn-block" id="btn-help" aria-expanded="${helpOpen}">
+              ${UI_ICONS.lightbulb} ${helpOpen ? 'Ẩn gợi ý' : 'Ba mẹ cần gợi ý?'}
+            </button>
+            ${helpOpen ? `<div class="hint-box">
+              <p><strong>Nói với con:</strong> ${escapeHtml(hintText(availableHints[hintsShown - 1]) || 'Con thử kể xem con thấy gì?')}</p>
+              ${hintsShown < availableHints.length ? '<button type="button" class="btn btn-ghost btn-sm" id="btn-hint">Con vẫn bí →</button>' : ''}
+              <details><summary>Đáp án cho ba mẹ</summary><p>${escapeHtml(active.explanation || '')}</p></details>
+            </div>` : ''}
             ${
               lastEval && lastEval.match === 'needs_support'
                 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-skip-explain">Để mai thử tiếp →</button>`
@@ -391,17 +334,18 @@ export async function renderPlayView(container, ctx) {
 
       bindCommon(container);
       mounted.bind(container.querySelector('#game-mount'));
+      container.querySelector('#btn-speak').addEventListener('click', () => speak(active.question, (msg) => showToast(msg, 'warn')));
 
-      container.querySelector('#btn-hint').addEventListener('click', () => {
-        if (hintsShown < availableHints.length) {
-          hintsShown++;
+      container.querySelector('#btn-help').addEventListener('click', () => {
+        helpOpen = !helpOpen;
+        if (helpOpen && !hintsShown && availableHints.length) {
+          hintsShown = 1;
           syncProgressSoft();
-          render();
         }
+        render();
       });
-      container.querySelector('#btn-rephrase').addEventListener('click', () => {
-        rephraseShown = true;
-        rephraseCount++;
+      container.querySelector('#btn-hint')?.addEventListener('click', () => {
+        hintsShown++;
         syncProgressSoft();
         render();
       });
@@ -448,7 +392,7 @@ export async function renderPlayView(container, ctx) {
             <div style="font-size:4rem">${solved ? '🌟' : '🌱'}</div>
             <h2>${solved ? `${escapeHtml(activeChild.nickname)} làm được rồi!` : 'Cố gắng tốt lắm!'}</h2>
             <p>Hỏi con: <strong>${escapeHtml(getActiveContent().whyPrompt || 'Vì sao con chọn vậy?')}</strong></p>
-            <p class="small muted">Chạm một nút là xong:</p>
+            <p class="small muted">Chạm để sang bài tiếp:</p>
             <div class="stack">
               <button type="button" class="btn btn-primary btn-block" data-help="independent">💪 Con tự làm</button>
               <button type="button" class="btn btn-secondary btn-block" data-help="guided">🤝 Ba mẹ có giúp</button>
@@ -462,6 +406,10 @@ export async function renderPlayView(container, ctx) {
         obs.supportLevel = btn.dataset.help;
         try {
           await finishSession('completed');
+          if (pathInfo?.next && !pathInfo.mastered && !savedResult?.offline) {
+            navigate(playHash(pathInfo.next));
+            return;
+          }
           step = 'done';
           render();
         } catch (err) {
