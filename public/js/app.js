@@ -1,3 +1,4 @@
+import { bindUiSounds } from './sound.js';
 import { api, flushPendingQueue, getPendingQueue } from './api.js';
 import { UI_ICONS } from './icons.js';
 import { renderAdminView } from './views/admin.js';
@@ -222,3 +223,5 @@ async function boot() {
 }
 
 boot();
+
+bindUiSounds();

@@ -1,6 +1,19 @@
 // Bắp: cún con lông vàng, hay quên, cần bé giúp. Không bao giờ buồn hay trách khi bé nghỉ.
 let seq = 0;
-export function mascotSvg(cleared = 0, mood = 'happy', size = 120) {
+// Hoạt hình: Animated Noto Emoji của Google, giấy phép CC BY 4.0.
+const DOG = 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f415/512.webp';
+
+export function mascot(cleared = 0, mood = 'happy', size = 120) {
+  const gifts = `${cleared >= 1 ? '🧣' : ''}${cleared >= 4 ? '⭐' : ''}${cleared >= 8 ? '👑' : ''}`;
+  // Không tải được (mất mạng) thì dùng hình vẽ dự phòng.
+  return `<span class="dog" style="width:${size}px">
+    <img src="${DOG}" width="${size}" height="${size}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+    <span hidden>${mascotSvg(cleared, mood, size)}</span>
+    ${gifts && size > 80 ? `<small>${gifts}</small>` : ''}
+  </span>`;
+}
+
+function mascotSvg(cleared = 0, mood = 'happy', size = 120) {
   const id = `pup${++seq}`;
   const cheer = mood === 'cheer';
   const eyes = cheer

@@ -1139,3 +1139,6 @@ a.btn { text-decoration: none; }
 @keyframes sway { from { rotate: -6deg; } to { rotate: 6deg; } }
 @keyframes glow { 50% { box-shadow: 0 7px 0 #0003, 0 0 0 12px #ffe27a99; } }
 @media (prefers-reduced-motion: reduce) { .scene i, .land-art, .station-art, .station { animation: none !important; } }
+.dog { display: inline-block; position: relative; line-height: 0; }
+.dog img { max-width: 100%; height: auto; }
+.dog small { position: absolute; right: -4px; top: 0; font-size: 1.3rem; line-height: 1.2; }

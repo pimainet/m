@@ -1,6 +1,7 @@
+import { isMuted, toggleMute } from '../sound.js';
 import { scene } from '../scene.js';
 import { celebrate } from '../celebrate.js';
-import { greeting, mascotSvg, memories } from '../mascot.js';
+import { greeting, mascot, memories } from '../mascot.js';
 import { speak } from '../speak.js';
 import { getTopic, playHash, setTopic, TOPICS, WORLDS } from '../topic.js';
 import { api } from '../api.js';
@@ -60,7 +61,7 @@ export async function renderHomeView(container, ctx) {
   if (last && cleared > last.cleared) celebrate('Bắp nhớ ra thêm chuyện!', cleared);
   const diary = memories(cleared);
   const friend = `<div class="friend">
-      <button type="button" id="btn-dau" aria-label="Nghe Bắp nói">${mascotSvg(cleared, 'happy', 110)}</button>
+      <button type="button" id="btn-dau" aria-label="Nghe Bắp nói">${mascot(cleared, 'happy', 110)}</button>
       <div class="bubble" aria-live="polite">${escapeHtml(says)}</div>
     </div>
     ${diary.length ? `<details class="card"><summary>📖 Chuyện Bắp đã nhớ (${diary.length})</summary>${diary.map((m) => `<p>${escapeHtml(m)}</p>`).join('')}</details>` : ''}`;
@@ -99,7 +100,7 @@ export async function renderHomeView(container, ctx) {
           return `<li class="${state}">
             <button type="button" class="station" data-stage="${i}">
               <span class="station-art">${state === 'later' ? '🔒' : world.prizes[i % 6]}</span>
-              ${state === 'now' ? `<span class="hiker">${mascotSvg(cleared, 'happy', 64)}</span>` : ''}
+              ${state === 'now' ? `<span class="hiker">${mascot(cleared, 'happy', 64)}</span>` : ''}
             </button>
             <div class="station-name">${escapeHtml(s.title)}</div>
             ${state === 'now' ? `<div>${'⭐'.repeat(s.done)}${'☆'.repeat(Math.max(0, s.total - s.done))}</div><button type="button" class="btn btn-primary" data-stage="${i}" id="btn-learn">▶ Chơi</button>` : ''}
@@ -149,10 +150,13 @@ export async function renderHomeView(container, ctx) {
         ${link('#/games', 'Chọn bài khác')}
         ${link('#/children', 'Hồ sơ bé và tài khoản')}
         ${ctx.user.role === 'admin' ? link('#/admin', 'Quản trị') : ''}
+        <button type="button" class="btn btn-secondary btn-block" id="btn-mute">${isMuted() ? '🔇 Âm thanh: Tắt' : '🔊 Âm thanh: Bật'}</button>
+        <p class="tiny muted">Hoạt hình chú chó: Animated Noto Emoji © Google, CC BY 4.0.</p>
         <p class="small muted">${ctx.user.premium ? 'Bạn đang dùng Gói gia đình.' : 'Bạn đang dùng gói miễn phí.'}</p>
       </div>
       <button type="button" class="btn btn-primary btn-block" id="btn-back-kid">Đưa máy cho con</button>`;
     container.querySelectorAll('[data-child]').forEach((el) => el.addEventListener('click', () => selectChild(el.dataset.child)));
+    container.querySelector('#btn-mute').addEventListener('click', () => { toggleMute(); parentArea(); });
     container.querySelector('#btn-back-kid').addEventListener('click', () => { document.body.classList.add('kid'); renderHomeView(container, ctx); });
     container.querySelectorAll('[data-topic]').forEach((el) => el.addEventListener('click', () => {
       setTopic(activeChild.id, el.dataset.topic);

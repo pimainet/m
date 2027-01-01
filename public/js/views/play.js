@@ -2,8 +2,9 @@ import { api, enqueuePendingPatch } from '../api.js';
 import { mountGameEngine } from '../engines/index.js';
 import { celebrate } from '../celebrate.js';
 import { playHash } from '../topic.js';
+import { play } from '../sound.js';
 import { speak } from '../speak.js';
-import { mascotSvg } from '../mascot.js';
+import { mascot } from '../mascot.js';
 import { resolveContent } from '../variant.js';
 import { difficultyLabel, escapeHtml, UI_ICONS } from '../icons.js';
 
@@ -371,6 +372,7 @@ export async function renderPlayView(container, ctx) {
         if (result.stayOnPlay) {
           showToast(result.title, 'ok');
           lastEval = null;
+          if (lastEval?.ready !== false && lastEval?.match === 'needs_support') play('soft');
           render();
           return;
         }
@@ -396,7 +398,7 @@ export async function renderPlayView(container, ctx) {
         <div class="play-shell">
           ${header}
           <div class="card" style="text-align:center">
-            <div>${mascotSvg(grown(), solved ? 'cheer' : 'happy', 130)}</div>
+            <div>${mascot(grown(), solved ? 'cheer' : 'happy', 130)}</div>
             <p>${solved ? 'Bắp: “Hay quá! Cậu chỉ cho tớ cách làm với.”' : 'Bắp: “Khó thật đấy. Lần sau mình thử lại nhé!”'}</p>
             <h2>${solved ? `${escapeHtml(activeChild.nickname)} làm được rồi!` : 'Cố gắng tốt lắm!'}</h2>
             <p>Hỏi con: <strong>${escapeHtml(getActiveContent().whyPrompt || 'Vì sao con chọn vậy?')}</strong></p>
