@@ -1,4 +1,5 @@
-import { getTopic, playHash, setTopic, TOPICS } from '../topic.js';
+import { celebrate } from '../celebrate.js';
+import { getTopic, playHash, setTopic, TOPICS, WORLDS } from '../topic.js';
 import { api } from '../api.js';
 import { difficultyLabel, escapeHtml, renderAvatar, UI_ICONS } from '../icons.js';
 
@@ -35,26 +36,59 @@ export async function renderHomeView(container, ctx) {
     return;
   }
   const names = Object.fromEntries(TOPICS);
-  // Mỗi chặng 10 bài: đã làm là sao, bài hiện tại là nút chơi, cuối chặng là quà.
-  const inStage = path.done % 10;
-  const stage = Math.floor(path.done / 10) + 1;
+  const world = WORLDS[topic];
+  const stage = path.stages[path.current] || { title: '', done: 0, total: 0 };
   const shift = [0, 45, 65, 45, 0, -45, -65, -45];
-  const nodes = Array.from({ length: 10 }, (_, i) => {
+  const nodes = Array.from({ length: stage.total }, (_, i) => {
     const x = `style="transform:translateX(${shift[i % 8]}px)"`;
-    if (i === inStage && path.next) return `<button type="button" class="node now" id="btn-learn" ${x} aria-label="Chơi bài tiếp theo">▶</button>`;
-    return `<span class="node ${i < inStage ? 'done' : ''}" ${x}>${i < inStage ? '⭐' : i === 9 ? '🎁' : ''}</span>`;
+    if (i === stage.done && path.next) return `<button type="button" class="node now" id="btn-learn" ${x} aria-label="Chơi bài tiếp theo">${world.guide}</button>`;
+    return `<span class="node ${i < stage.done ? 'done' : ''}" ${x}>${i < stage.done ? '⭐' : ''}</span>`;
   }).join('');
+  const prizes = path.stages.map((s, i) => `<span class="prize ${s.cleared ? 'won' : ''}" title="${escapeHtml(s.title)}">${world.prizes[i % 6]}</span>`).join('');
 
   container.innerHTML = `
     <div class="kid-top">
       <strong>${escapeHtml(activeChild.nickname)} · ⭐ ${path.done}</strong>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-parent">👤 Ba mẹ (giữ)</button>
     </div>
-    <h2 style="text-align:center">${names[topic]} · Chặng ${stage}</h2>
-    <div class="kid-path">${nodes}</div>
-    ${path.mastered ? `<p style="text-align:center">🏆 ${escapeHtml(activeChild.nickname)} giỏi lắm! Ba mẹ vào mục Ba mẹ để mở chuyên đề mới.</p>` : ''}`;
+    <div class="world" style="background:${world.bg}">
+      <h2>${world.name}</h2>
+      <p>${world.guide} ${world.quest}</p>
+      <div class="prizes">${prizes}</div>
+      <button type="button" class="btn btn-secondary btn-block" id="btn-map">🗺️ Ba mẹ chọn hành trình</button>
+    </div>
+    <h3 style="text-align:center">Chặng ${path.current + 1}/${path.stages.length}: ${escapeHtml(stage.title)}</h3>
+    <p class="small" style="text-align:center">Qua chặng để nhận ${world.prizes[path.current % 6]}</p>
+    <div class="kid-path">${nodes}<span class="node" style="font-size:2.4rem">${world.prizes[path.current % 6]}</span></div>
+    ${path.mastered ? '<p style="text-align:center">🏆 Con đã khám phá hết vùng đất này! Ba mẹ chọn hành trình mới nhé.</p>' : ''}`;
 
   container.querySelector('#btn-learn')?.addEventListener('click', () => navigate(playHash(path.next)));
+
+  // Ăn mừng khi vừa có thêm báu vật.
+  const wonKey = `mtd_won_${activeChild.id}_${topic}`;
+  const won = path.stages.filter((s) => s.cleared).length;
+  try {
+    const before = localStorage.getItem(wonKey);
+    if (before !== null && won > Number(before)) celebrate('Con nhận được báu vật mới!');
+    localStorage.setItem(wonKey, won);
+  } catch { /* bỏ qua */ }
+
+  container.querySelector('#btn-map').addEventListener('click', () => {
+    container.innerHTML = `
+      <h2 style="text-align:center">Bản đồ khám phá</h2>
+      <p class="small" style="text-align:center">Ba mẹ chọn vùng đất cho ${escapeHtml(activeChild.nickname)}</p>
+      ${TOPICS.map(([id, label]) => `<button type="button" class="world" data-topic="${id}" style="background:${WORLDS[id].bg}">
+        <span style="font-size:3rem">${WORLDS[id].guide}</span>
+        <strong>${WORLDS[id].name}</strong>
+        <span class="small">${label}${id === topic ? ' · đang đi' : ''}</span>
+      </button>`).join('')}
+      <button type="button" class="btn btn-ghost btn-block" id="btn-close">← Quay lại</button>`;
+    container.querySelector('#btn-close').addEventListener('click', () => renderHomeView(container, ctx));
+    container.querySelectorAll('[data-topic]').forEach((el) => el.addEventListener('click', () => {
+      setTopic(activeChild.id, el.dataset.topic);
+      renderHomeView(container, ctx);
+    }));
+  });
 
   // Giữ nút để vào khu ba mẹ, tránh bé bấm nhầm.
   const gate = container.querySelector('#btn-parent');

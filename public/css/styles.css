@@ -1056,3 +1056,9 @@ body.kid #bottom-nav { display: none; }
 .node.now { width: 92px; height: 92px; font-size: 2.6rem; color: #fff; background: #2B8A6E; border-color: #fff; box-shadow: 0 0 0 5px #2B8A6E66; cursor: pointer; animation: beat 1.4s ease-in-out infinite; }
 @keyframes beat { 50% { scale: 1.08; } }
 @media (prefers-reduced-motion: reduce) { .node.now { animation: none; } }
+
+.world { display: grid; gap: 8px; justify-items: center; text-align: center; width: 100%; padding: 14px; margin: 10px 0; border: 0; border-radius: 22px; color: #24302B; font: inherit; }
+button.world { cursor: pointer; }
+.prizes { display: flex; gap: 10px; font-size: 1.8rem; }
+.prize { filter: grayscale(1); opacity: .35; }
+.prize.won { filter: none; opacity: 1; }
